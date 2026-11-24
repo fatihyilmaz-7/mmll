@@ -6,7 +6,8 @@
 **Tamamlanan Faz:** P0 (Temel / Foundation — 14/14 Tamamlandı)
 **Tamamlanan Gorevler:** T-0001 .. T-0016 (T-0015 ve T-0016 bu oturumda kapatildi)
 **Tamamlanan Görevler:** T-0001 .. T-0018
-**Sıradaki Görev:** T-0019 (Login API + UI)
+**Tamamlanan Görevler:** T-0001 .. T-0019
+**Sıradaki Görev:** T-0020 (E-posta doğrulama akışı)
 
 ---
 
