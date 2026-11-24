@@ -1,0 +1,11 @@
+{
+  "name": "langroom",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mobile-first English Learning Platform (Next.js + Supabase + LiveKit)",
+  "scripts": {
+    "plan:lint": "python3 scripts/plan-lint.py",
+    "plan:next": "python3 scripts/plan-lint.py --next",
+    "plan:status": "python3 scripts/plan-lint.py --status"
+  }
+}

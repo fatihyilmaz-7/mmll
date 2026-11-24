@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "project": "english-platform",
+  "stack_path": "A",
+  "current_phase": "P0",
+  "active_task": null,
+  "last_completed_task": null,
+  "next_candidates": [
+    "T-0001"
+  ],
+  "tasks_summary": {
+    "todo": 156,
+    "in_progress": 0,
+    "blocked": 0,
+    "review": 0,
+    "done": 0,
+    "cancelled": 0
+  },
+  "blockers_open": 5,
+  "last_session": {
+    "id": "S-0001",
+    "ended_at": "2026-11-24T07:40:00Z",
+    "clean_exit": true,
+    "last_commit": null
+  },
+  "quality_gates": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "unit": "pass",
+    "e2e": "n/a",
+    "security_scan": "pass"
+  },
+  "updated_at": "2026-11-24T07:45:00Z"
+}
