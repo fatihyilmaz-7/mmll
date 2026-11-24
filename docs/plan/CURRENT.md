@@ -7,7 +7,8 @@
 **Tamamlanan Gorevler:** T-0001 .. T-0016 (T-0015 ve T-0016 bu oturumda kapatildi)
 **Tamamlanan Görevler:** T-0001 .. T-0018
 **Tamamlanan Görevler:** T-0001 .. T-0019
-**Sıradaki Görev:** T-0020 (E-posta doğrulama akışı)
+**Tamamlanan Görevler:** T-0001 .. T-0020
+**Sıradaki Görev:** T-0021 (Şifre sıfırlama akışı API + UI)
 
 ---
 
