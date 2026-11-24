@@ -4,7 +4,10 @@
   "stack_path": "A",
   "current_phase": "P1",
   "active_task": null,
-  "last_completed_task": "T-0015",
+  "last_completed_task": "T-0016",
+  "next_candidates": [
+    "T-0017"
+  ],
   "next_candidates": [
     "T-0016"
   ],
