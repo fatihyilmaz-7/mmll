@@ -4,16 +4,16 @@
   "stack_path": "A",
   "current_phase": "P0",
   "active_task": null,
-  "last_completed_task": null,
+  "last_completed_task": "T-0001",
   "next_candidates": [
-    "T-0001"
+    "T-0002"
   ],
   "tasks_summary": {
-    "todo": 156,
+    "todo": 155,
     "in_progress": 0,
     "blocked": 0,
     "review": 0,
-    "done": 0,
+    "done": 1,
     "cancelled": 0
   },
   "blockers_open": 5,
@@ -30,5 +30,8 @@
     "e2e": "n/a",
     "security_scan": "pass"
   },
-  "updated_at": "2026-11-24T07:45:00Z"
+  "updated_at": "2026-11-24T07:45:00Z",
+  "completed_tasks": [
+    "T-0001"
+  ]
 }

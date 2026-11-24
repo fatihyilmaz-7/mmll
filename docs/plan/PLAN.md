@@ -10,7 +10,7 @@
 
 | Faz | Ad | Durum | Tamamlanan/Toplam | Başlangıç | Bitiş |
 |-----|----|-------|-------------------|-----------|-------|
-| P0  | Temel (Foundation) | todo | 0/14 | - | - |
+| P0  | Temel (Foundation) | in_progress | 1/14 | - | - |
 | P1  | Kimlik & Güvenlik | todo | 0/22 | - | - |
 | P2  | Organizasyon | todo | 0/16 | - | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
@@ -30,7 +30,7 @@
 
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
-| T-0001 | Mono-repo iskelet yapısı (Next.js + Supabase) | todo | P0 | 3h | — |
+| T-0001 | Mono-repo iskelet yapısı (Next.js + Supabase) | done | P0 | 3h | — |
 | T-0002 | ESLint + Prettier + Husky + lint-staged kurulumu | todo | P0 | 2h | T-0001 |
 | T-0003 | CI/CD pipeline (GitHub Actions) | todo | P0 | 3h | T-0001 |
 | T-0004 | Docker Compose (Supabase lokal) | todo | P0 | 2h | T-0001 |
