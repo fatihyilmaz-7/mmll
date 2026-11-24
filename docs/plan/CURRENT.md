@@ -5,7 +5,8 @@
 **Aktif Faz:** P1 (Kimlik & Güvenlik / Identity & Security)
 **Tamamlanan Faz:** P0 (Temel / Foundation — 14/14 Tamamlandı)
 **Tamamlanan Gorevler:** T-0001 .. T-0016 (T-0015 ve T-0016 bu oturumda kapatildi)
-**Sıradaki Görev:** T-0018 (Kayıt formu UI + validasyon)
+**Tamamlanan Görevler:** T-0001 .. T-0018
+**Sıradaki Görev:** T-0019 (Login API + UI)
 
 ---
 
