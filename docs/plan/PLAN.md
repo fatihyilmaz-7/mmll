@@ -10,7 +10,7 @@
 
 | Faz | Ad | Durum | Tamamlanan/Toplam | Başlangıç | Bitiş |
 |-----|----|-------|-------------------|-----------|-------|
-| P0  | Temel (Foundation) | in_progress | 2/14 | - | - |
+| P0  | Temel (Foundation) | in_progress | 3/14 | - | - |
 | P1  | Kimlik & Güvenlik | todo | 0/22 | - | - |
 | P2  | Organizasyon | todo | 0/16 | - | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
@@ -32,7 +32,7 @@
 |----|-------|-------|---------|--------|------------|
 | T-0001 | Mono-repo iskelet yapısı (Next.js + Supabase) | done | P0 | 3h | — |
 | T-0002 | ESLint + Prettier + Husky + lint-staged kurulumu | done | P0 | 2h | T-0001 |
-| T-0003 | CI/CD pipeline (GitHub Actions) | todo | P0 | 3h | T-0001 |
+| T-0003 | CI/CD pipeline (GitHub Actions) | done | P0 | 3h | T-0001 |
 | T-0004 | Docker Compose (Supabase lokal) | todo | P0 | 2h | T-0001 |
 | T-0005 | Design system token'ları (Tailwind config, renk paleti, tipografi) | todo | P0 | 3h | T-0001 |
 | T-0006 | Temel UI bileşenleri (Button, Input, Card, Modal, Badge) | todo | P0 | 4h | T-0005 |
