@@ -16,10 +16,50 @@ major_version = 16
 
 [auth]
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["https://localhost:3000"]
+additional_redirect_urls = [
+  "https://localhost:3000",
+  "http://localhost:3000/auth/callback",
+  "http://localhost:3000/auth/verify-email",
+  "http://localhost:3000/auth/reset-password",
+  "http://localhost:3000/tr/auth/callback",
+  "http://localhost:3000/en/auth/callback"
+]
 jwt_expiry = 900
 enable_signup = false
 enable_anonymous_sign_ins = false
+enable_manual_linking = false
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = true
+secure_password_change = true
+max_frequency = "1m"
+otp_length = 6
+otp_expiry = 3600
+
+[auth.email.template.confirmation]
+subject = "Confirm Your LangRoom Account / LangRoom Hesabınızı Doğrulayın"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset Your Password / LangRoom Şifrenizi Sıfırlayın"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.invite]
+subject = "Invitation to LangRoom / LangRoom Davetiyesi"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.magic_link]
+subject = "Your Login Link / LangRoom Giriş Bağlantınız"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "Confirm Email Change / E-posta Değişikliği Onayı"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.mfa]
+max_enrolled_factors = 10
 
 [storage]
 file_size_limit = "20MiB"
