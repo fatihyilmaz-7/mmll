@@ -10,7 +10,7 @@
 
 | Faz | Ad | Durum | Tamamlanan/Toplam | Başlangıç | Bitiş |
 |-----|----|-------|-------------------|-----------|-------|
-| P0  | Temel (Foundation) | in_progress | 4/14 | - | - |
+| P0  | Temel (Foundation) | in_progress | 5/14 | - | - |
 | P1  | Kimlik & Güvenlik | todo | 0/22 | - | - |
 | P2  | Organizasyon | todo | 0/16 | - | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
@@ -34,7 +34,7 @@
 | T-0002 | ESLint + Prettier + Husky + lint-staged kurulumu | done | P0 | 2h | T-0001 |
 | T-0003 | CI/CD pipeline (GitHub Actions) | done | P0 | 3h | T-0001 |
 | T-0004 | Docker Compose (Supabase lokal) | done | P0 | 2h | T-0001 |
-| T-0005 | Design system token'ları (Tailwind config, renk paleti, tipografi) | todo | P0 | 3h | T-0001 |
+| T-0005 | Design system token'ları (Tailwind config, renk paleti, tipografi) | done | P0 | 3h | T-0001 |
 | T-0006 | Temel UI bileşenleri (Button, Input, Card, Modal, Badge) | todo | P0 | 4h | T-0005 |
 | T-0007 | Storybook kurulumu ve ilk hikayeler | todo | P0 | 2h | T-0006 |
 | T-0008 | i18n altyapısı (next-intl, TR+EN iskelet) | todo | P0 | 3h | T-0001 |
