@@ -23,6 +23,8 @@ export interface Database {
           first_name: string | null;
           last_name: string | null;
           avatar_url: string | null;
+          birth_date_enc: string | null;
+          phone_enc: string | null;
           locale: string;
           status: UserStatus;
           email_verified_at: string | null;
@@ -38,8 +40,13 @@ export interface Database {
           first_name?: string | null;
           last_name?: string | null;
           avatar_url?: string | null;
+          birth_date_enc?: string | null;
+          phone_enc?: string | null;
           locale?: string;
           status?: UserStatus;
+          email_verified_at?: string | null;
+          last_seen_at?: string | null;
+          deleted_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["users"]["Insert"]>;
       };
@@ -51,10 +58,73 @@ export interface Database {
           created_at: string;
         };
         Insert: {
+          id?: string;
           user_id: string;
           role: UserRole;
+          created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["user_roles"]["Insert"]>;
+      };
+      student_profiles: {
+        Row: {
+          user_id: string;
+          target_level: string | null;
+          current_level: string | null;
+          target_language_variant: "British" | "American";
+          three_month_goal_text: string | null;
+          goal_set_at: string | null;
+          goal_progress: number;
+          bio: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          target_level?: string | null;
+          current_level?: string | null;
+          target_language_variant?: "British" | "American";
+          three_month_goal_text?: string | null;
+          goal_set_at?: string | null;
+          goal_progress?: number;
+          bio?: string | null;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["student_profiles"]["Insert"]>;
+      };
+      teacher_permission_profiles: {
+        Row: {
+          id: string;
+          name: string;
+          permissions: Json;
+          is_template: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          permissions?: Json;
+          is_template?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["teacher_permission_profiles"]["Insert"]>;
+      };
+      teacher_profiles: {
+        Row: {
+          user_id: string;
+          bio: string | null;
+          specialties: string[];
+          permission_profile_id: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          bio?: string | null;
+          specialties?: string[];
+          permission_profile_id?: string | null;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["teacher_profiles"]["Insert"]>;
       };
       classes: {
         Row: {
@@ -68,11 +138,14 @@ export interface Database {
           updated_at: string;
         };
         Insert: {
+          id?: string;
           name: string;
           level: string;
           description?: string | null;
           created_by: string;
           status?: string;
+          created_at?: string;
+          updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["classes"]["Insert"]>;
       };
@@ -90,6 +163,7 @@ export interface Database {
           ended_at: string | null;
         };
         Insert: {
+          id?: string;
           title: string;
           topic_text: string;
           level: string;
@@ -97,6 +171,8 @@ export interface Database {
           livekit_room_name: string;
           capacity?: number;
           status?: "open" | "closed";
+          started_at?: string;
+          ended_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["speaking_rooms"]["Insert"]>;
       };
@@ -118,6 +194,7 @@ export interface Database {
           updated_at: string;
         };
         Insert: {
+          id?: string;
           title: string;
           topic_type: TopicType;
           link_kind: LinkKind;
@@ -128,6 +205,9 @@ export interface Database {
           ends_at?: string | null;
           status?: EventStatus;
           created_by: string;
+          max_participants?: number | null;
+          created_at?: string;
+          updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["events"]["Insert"]>;
       };
@@ -144,6 +224,7 @@ export interface Database {
           created_at: string;
         };
         Insert: {
+          id?: string;
           slug: string;
           name: string;
           category: string;
@@ -151,6 +232,7 @@ export interface Database {
           cefr_range: string;
           config?: Json;
           is_active?: boolean;
+          created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["games"]["Insert"]>;
       };
