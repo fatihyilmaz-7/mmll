@@ -109,6 +109,31 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["teacher_permission_profiles"]["Insert"]>;
       };
+      invitations: {
+        Row: {
+          id: string;
+          token_hash: string;
+          role: UserRole;
+          class_id: string | null;
+          group_id: string | null;
+          created_by: string;
+          expires_at: string;
+          used_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          token_hash: string;
+          role: UserRole;
+          class_id?: string | null;
+          group_id?: string | null;
+          created_by: string;
+          expires_at: string;
+          used_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["invitations"]["Insert"]>;
+      };
       teacher_profiles: {
         Row: {
           user_id: string;

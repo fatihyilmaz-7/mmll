@@ -1,5 +1,5 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { createAdminClient } from '@/lib/supabase/admin';
 import type { UserRole, UserStatus } from '@/types/database.types';
 
 export interface UserProfile {
@@ -39,7 +39,7 @@ export interface TeacherProfileData {
  * Fetch a user's full profile including roles
  */
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
-  const supabase = createServerSupabaseClient();
+  const supabase = createServerSupabaseClient() as any;
 
   const { data: user, error: userError } = await supabase
     .from('users')
@@ -57,7 +57,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
     .select('role')
     .eq('user_id', userId);
 
-  const roles = (roleRows || []).map((r) => r.role as UserRole);
+  const roles = (roleRows || []).map((r: any) => r.role as UserRole);
 
   return {
     ...user,
@@ -72,7 +72,7 @@ export async function updateUserProfile(
   userId: string,
   updates: Partial<Pick<UserProfile, 'display_name' | 'first_name' | 'last_name' | 'avatar_url' | 'locale'>>
 ): Promise<boolean> {
-  const supabase = createServerSupabaseClient();
+  const supabase = createServerSupabaseClient() as any;
 
   const { error } = await supabase
     .from('users')
@@ -89,7 +89,7 @@ export async function updateUserProfile(
  * Update user last seen timestamp
  */
 export async function updateLastSeen(userId: string): Promise<void> {
-  const adminClient = createAdminSupabaseClient();
+  const adminClient = createAdminClient() as any;
   await adminClient
     .from('users')
     .update({
@@ -102,7 +102,7 @@ export async function updateLastSeen(userId: string): Promise<void> {
  * Soft delete a user profile
  */
 export async function softDeleteUser(userId: string): Promise<boolean> {
-  const adminClient = createAdminSupabaseClient();
+  const adminClient = createAdminClient() as any;
 
   const { error } = await adminClient
     .from('users')
