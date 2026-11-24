@@ -10,7 +10,7 @@
 
 | Faz | Ad | Durum | Tamamlanan/Toplam | Başlangıç | Bitiş |
 |-----|----|-------|-------------------|-----------|-------|
-| P0  | Temel (Foundation) | in_progress | 9/14 | - | - |
+| P0  | Temel (Foundation) | in_progress | 10/14 | - | - |
 | P1  | Kimlik & Güvenlik | todo | 0/22 | - | - |
 | P2  | Organizasyon | todo | 0/16 | - | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
@@ -39,7 +39,7 @@
 | T-0007 | Storybook kurulumu ve ilk hikayeler | done | P0 | 2h | T-0006 |
 | T-0008 | i18n altyapısı (next-intl, TR+EN iskelet) | done | P0 | 3h | T-0001 |
 | T-0009 | Global layout, tema (light/dark), responsive shell | done | P0 | 3h | T-0005, T-0008 |
-| T-0010 | Supabase istemci yapılandırması (client/server/admin) | todo | P0 | 2h | T-0004 |
+| T-0010 | Supabase istemci yapılandırması (client/server/admin) | done | P0 | 2h | T-0004 |
 | T-0011 | Error boundary, toast, loading skeleton bileşenleri | todo | P0 | 2h | T-0006 |
 | T-0012 | TanStack Query + Zustand temel store kurulumu | todo | P0 | 2h | T-0010 |
 
