@@ -1,0 +1,88 @@
+{
+  "common": {
+    "appName": "LangRoom",
+    "appTagline": "İngilizce Eğitim Platformu",
+    "loading": "Yükleniyor...",
+    "save": "Kaydet",
+    "cancel": "İptal",
+    "delete": "Sil",
+    "close": "Kapat",
+    "join": "Katıl",
+    "leave": "Ayrıl",
+    "download": "İndir",
+    "open": "Aç",
+    "report": "Bildir",
+    "error": "Bir hata oluştu",
+    "success": "İşlem başarılı"
+  },
+  "nav": {
+    "home": "Ana Sayfa",
+    "events": "Etkinlikler",
+    "gameSpace": "Oyun Alanı",
+    "contact": "İletişim",
+    "profile": "Profil"
+  },
+  "home": {
+    "greeting": "Merhaba",
+    "speakingClubsTitle": "Speaking Club Odaları",
+    "speakingClubsLive": "CANLI",
+    "seeAllClubs": "Tüm Kulüpleri Gör",
+    "noActiveRooms": "Şu an aktif sesli oda bulunmuyor.",
+    "upcomingEvent": "Yaklaşan Etkinlik",
+    "streakDays": "{days} Günlük Seri",
+    "dailyGoal": "Günlük Hedef",
+    "weeklyPractice": "Haftalık Pratik"
+  },
+  "speaking": {
+    "roomTopic": "Oda Konusu",
+    "level": "Seviye",
+    "listeners": "dinleyici",
+    "speakingNow": "Konuşuyor",
+    "teachers": "Öğretmenler",
+    "anonymousParticipants": "Katılımcılar (Anonim)",
+    "micMuted": "Mikrofon Kapalı",
+    "micLive": "Mikrofon Açık (Canlı)",
+    "reportSpam": "Uygunsuz Bildir",
+    "leaveRoom": "Odadan Ayrıl",
+    "joinAsListener": "Dinleyici Olarak Katıl",
+    "joinAsSpeaker": "Konuşmacı Olarak Katıl"
+  },
+  "events": {
+    "title": "Etkinlikler",
+    "liveNow": "Şu An Canlı",
+    "upcoming": "Yaklaşan",
+    "past": "Geçmiş",
+    "assignments": "Ödevler ve Dosyalar",
+    "enterGame": "Oyuna Katıl",
+    "joinSpeaking": "Odaya Gir",
+    "openMeet": "Google Meet Bağlantısını Aç"
+  },
+  "games": {
+    "title": "Oyun Alanı",
+    "myStats": "İstatistiklerim",
+    "rankings": "Liderlik Tablosu",
+    "categories": "Kategoriler",
+    "playNow": "Şimdi Oyna",
+    "score": "Skor",
+    "accuracy": "Doğruluk",
+    "weakTopics": "Geliştirilmesi Gereken Konular"
+  },
+  "chat": {
+    "messages": "Mesajlar",
+    "teachers": "Öğretmenler",
+    "groups": "Gruplar ve Sınıflar",
+    "typePlaceholder": "Bir mesaj yazın (Yalnızca metin)...",
+    "pdfAttachment": "PDF Dokümanı",
+    "lessonCall": "Ders Çağrısı"
+  },
+  "profile": {
+    "title": "Profil",
+    "currentLevel": "Mevcut Seviye",
+    "targetLevel": "Hedef Seviye",
+    "targetVariant": "Hedef Aksan",
+    "threeMonthGoal": "İlk 3 Aylık Hedef",
+    "settings": "Ayarlar",
+    "security": "Güvenlik & 2FA",
+    "logout": "Çıkış Yap"
+  }
+}

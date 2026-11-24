@@ -1,0 +1,88 @@
+{
+  "common": {
+    "appName": "LangRoom",
+    "appTagline": "English Learning Platform",
+    "loading": "Loading...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "close": "Close",
+    "join": "Join",
+    "leave": "Leave",
+    "download": "Download",
+    "open": "Open",
+    "report": "Report",
+    "error": "An error occurred",
+    "success": "Action successful"
+  },
+  "nav": {
+    "home": "Home",
+    "events": "Events",
+    "gameSpace": "Game Space",
+    "contact": "Contact",
+    "profile": "Profile"
+  },
+  "home": {
+    "greeting": "Hello",
+    "speakingClubsTitle": "Speaking Club Rooms",
+    "speakingClubsLive": "LIVE",
+    "seeAllClubs": "See All Clubs",
+    "noActiveRooms": "No active voice rooms right now.",
+    "upcomingEvent": "Upcoming Event",
+    "streakDays": "{days} Day Streak",
+    "dailyGoal": "Daily Goal",
+    "weeklyPractice": "Weekly Practice"
+  },
+  "speaking": {
+    "roomTopic": "Room Topic",
+    "level": "Level",
+    "listeners": "listeners",
+    "speakingNow": "Speaking",
+    "teachers": "Teachers",
+    "anonymousParticipants": "Participants (Anonymous)",
+    "micMuted": "Mic Muted",
+    "micLive": "Mic Live",
+    "reportSpam": "Report Abusive",
+    "leaveRoom": "Leave Room",
+    "joinAsListener": "Join as Listener",
+    "joinAsSpeaker": "Join as Speaker"
+  },
+  "events": {
+    "title": "Events",
+    "liveNow": "Live Now",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "assignments": "Assignments & Files",
+    "enterGame": "Enter Game",
+    "joinSpeaking": "Enter Room",
+    "openMeet": "Open Google Meet Link"
+  },
+  "games": {
+    "title": "Game Space",
+    "myStats": "My Stats",
+    "rankings": "Leaderboard",
+    "categories": "Categories",
+    "playNow": "Play Now",
+    "score": "Score",
+    "accuracy": "Accuracy",
+    "weakTopics": "Recommended Topics to Practice"
+  },
+  "chat": {
+    "messages": "Messages",
+    "teachers": "Teachers",
+    "groups": "Groups & Classes",
+    "typePlaceholder": "Type a message (Text only)...",
+    "pdfAttachment": "PDF Document",
+    "lessonCall": "Lesson Call"
+  },
+  "profile": {
+    "title": "Profile",
+    "currentLevel": "Current Level",
+    "targetLevel": "Target Level",
+    "targetVariant": "Target Accent",
+    "threeMonthGoal": "3-Month Goal",
+    "settings": "Settings",
+    "security": "Security & 2FA",
+    "logout": "Log Out"
+  }
+}
