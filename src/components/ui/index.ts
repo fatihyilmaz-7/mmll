@@ -4,3 +4,6 @@ export * from "./card";
 export * from "./badge";
 export * from "./avatar";
 export * from "./modal";
+export * from "./skeleton";
+export * from "./toast";
+export * from "./error-boundary";
