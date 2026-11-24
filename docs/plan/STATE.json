@@ -4,17 +4,16 @@
   "stack_path": "A",
   "current_phase": "P0",
   "active_task": null,
-  "last_completed_task": "T-0006",
+  "last_completed_task": "T-0007",
   "next_candidates": [
-    "T-0007",
     "T-0008"
   ],
   "tasks_summary": {
-    "todo": 150,
+    "todo": 149,
     "in_progress": 0,
     "blocked": 0,
     "review": 0,
-    "done": 6,
+    "done": 7,
     "cancelled": 0
   },
   "blockers_open": 5,
@@ -38,6 +37,7 @@
     "T-0003",
     "T-0004",
     "T-0005",
-    "T-0006"
+    "T-0006",
+    "T-0007"
   ]
 }
