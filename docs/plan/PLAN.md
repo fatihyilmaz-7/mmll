@@ -10,7 +10,7 @@
 
 | Faz | Ad | Durum | Tamamlanan/Toplam | Başlangıç | Bitiş |
 |-----|----|-------|-------------------|-----------|-------|
-| P0  | Temel (Foundation) | in_progress | 12/14 | - | - |
+| P0  | Temel (Foundation) | in_progress | 13/14 | - | - |
 | P1  | Kimlik & Güvenlik | todo | 0/22 | - | - |
 | P2  | Organizasyon | todo | 0/16 | - | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
@@ -47,7 +47,7 @@
 
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
-| T-0013 | ERD, API spec ve mimari dokümanların plan entegrasyonu | todo | P0 | 2h | T-0001 |
+| T-0013 | ERD, API spec ve mimari dokümanların plan entegrasyonu | done | P0 | 2h | T-0001 |
 
 ### P0 Kapanış
 
