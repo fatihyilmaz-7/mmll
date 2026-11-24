@@ -23,7 +23,8 @@ export default function HomePage() {
           Platform Hazırlanıyor
         </h2>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-xs">
-          Mobil-öncelikli mimari, Speaking Club odaları, ders çağrısı ve oyun motoru entegre ediliyor.
+          Mobil-öncelikli mimari, Speaking Club odaları, ders çağrısı ve oyun motoru entegre
+          ediliyor.
         </p>
       </div>
 
