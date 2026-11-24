@@ -43,3 +43,37 @@
 - typecheck: n/a
 - unit: n/a
 - e2e: n/a
+
+---
+
+## S-0002 — 2026-11-24
+
+**Model:** Gemini 3.8 Flash
+**Süre:** ~1 saat
+**Faz:** P0 (TAMAMLANDI) → P1 Başlangıcı
+**Tamamlanan Görevler:** T-0001, T-0002, T-0003, T-0004, T-0005, T-0006, T-0007, T-0008, T-0009, T-0010, T-0011, T-0012, T-0013, T-0014 (14/14 Done)
+
+### Yapılanlar
+- Node.js ve npm ortamı kuruldu (`v26.13.1`, `npm 11.20.0`).
+- Next.js 14 App Router mono-repo iskeleti kuruldu (`T-0001`).
+- ESLint, Prettier ve kod stili kuralları yapılandırıldı (`T-0002`).
+- GitHub Actions CI/CD pipeline yazıldı (`T-0003`).
+- Supabase local docker-compose ortamı hazırlandı (`T-0004`).
+- Design system token'ları ve utility fonksiyonları yazıldı (`T-0005`).
+- Temel UI bileşen seti (Button, Input, Card, Modal, Badge, Avatar) kodlandı (`T-0006`).
+- Storybook vitrin sayfası (`/storybook`) entegre edildi (`T-0007`).
+- next-intl ve TR/EN sözlük altyapısı kuruldu (`T-0008`).
+- Global layout, light/dark tema, responsive shell ve mobil alt bar yazıldı (`T-0009`).
+- Supabase client, server, admin ve middleware modülleri oluşturuldu (`T-0010`).
+- Error boundary, toast bildirimleri ve skeleton loader'lar yazıldı (`T-0011`).
+- TanStack Query ve Zustand store'ları (Auth, Speaking, Call, Game) bağlandı (`T-0012`).
+- ERD, OpenAPI ve mimari dokümanlar kod ve tiplerle entegre edildi (`T-0013`).
+- P0 Faz Kapanışı: Typecheck, lint, prettier ve Next.js production build başarıyla doğrulandı (`T-0014`).
+- Kullanıcı talimatı gereği tamamlanan `T-0001` .. `T-0014` plan dosyaları silindi.
+
+### Kalite Kapıları
+- lint: pass
+- format: pass
+- typecheck: pass
+- build: pass (100% yeşil)
+- plan:lint: pass

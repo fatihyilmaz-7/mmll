@@ -12,7 +12,11 @@ type MessagesType = typeof trMessages;
 /**
  * Access translation string by dot-separated path (e.g. "common.appName").
  */
-export function getTranslation(locale: Locale = defaultLocale, path: string, params?: Record<string, string | number>): string {
+export function getTranslation(
+  locale: Locale = defaultLocale,
+  path: string,
+  params?: Record<string, string | number>
+): string {
   const currentMessages = messages[locale] || messages[defaultLocale];
   const keys = path.split(".");
   let result: any = currentMessages;
@@ -40,7 +44,8 @@ export function getTranslation(locale: Locale = defaultLocale, path: string, par
 
 export function useI18n(locale: Locale = defaultLocale) {
   return {
-    t: (path: string, params?: Record<string, string | number>) => getTranslation(locale, path, params),
+    t: (path: string, params?: Record<string, string | number>) =>
+      getTranslation(locale, path, params),
     locale,
   };
 }

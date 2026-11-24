@@ -2,18 +2,18 @@
   "schema_version": 1,
   "project": "english-platform",
   "stack_path": "A",
-  "current_phase": "P0",
+  "current_phase": "P1",
   "active_task": null,
-  "last_completed_task": "T-0013",
+  "last_completed_task": "T-0014",
   "next_candidates": [
-    "T-0014"
+    "T-0015"
   ],
   "tasks_summary": {
     "todo": 144,
     "in_progress": 0,
     "blocked": 0,
     "review": 0,
-    "done": 13,
+    "done": 14,
     "cancelled": 0
   },
   "blockers_open": 5,
@@ -44,6 +44,7 @@
     "T-0010",
     "T-0011",
     "T-0012",
-    "T-0013"
+    "T-0013",
+    "T-0014"
   ]
 }

@@ -4,3 +4,7 @@ dist
 coverage
 .turbo
 package-lock.json
+docs/
+scripts/
+assets/
+tsconfig.tsbuildinfo

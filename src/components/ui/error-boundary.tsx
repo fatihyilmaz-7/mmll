@@ -44,10 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
               Beklenmeyen bir hata oluştu. Lütfen sayfayı yenilemeyi deneyin.
             </p>
           </div>
-          <Button
-            size="sm"
-            onClick={() => this.setState({ hasError: false })}
-          >
+          <Button size="sm" onClick={() => this.setState({ hasError: false })}>
             Tekrar Dene
           </Button>
         </div>

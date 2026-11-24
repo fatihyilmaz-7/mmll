@@ -24,7 +24,9 @@ export function Badge({ className, variant = "default", children, ...props }: Ba
       )}
       {...props}
     >
-      {variant === "live" && <span className="h-1.5 w-1.5 rounded-full bg-red-600 dark:bg-red-400" />}
+      {variant === "live" && (
+        <span className="h-1.5 w-1.5 rounded-full bg-red-600 dark:bg-red-400" />
+      )}
       {children}
     </span>
   );

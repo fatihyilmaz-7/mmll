@@ -1,14 +1,28 @@
 "use client";
 
 import * as React from "react";
-import { Button, Input, Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Badge, Avatar, Modal } from "@/components/ui";
+import {
+  Button,
+  Input,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+  Badge,
+  Avatar,
+  Modal,
+} from "@/components/ui";
 
 export default function StorybookShowcasePage() {
   const [modalOpen, setModalOpen] = React.useState(false);
   const [isDarkMode, setIsDarkMode] = React.useState(false);
 
   return (
-    <div className={`min-h-screen p-6 pb-24 space-y-8 ${isDarkMode ? "dark bg-slate-950 text-white" : "bg-slate-50 text-slate-900"}`}>
+    <div
+      className={`min-h-screen p-6 pb-24 space-y-8 ${isDarkMode ? "dark bg-slate-950 text-white" : "bg-slate-50 text-slate-900"}`}
+    >
       <div className="flex items-center justify-between border-b pb-4 border-slate-200 dark:border-slate-800">
         <div>
           <h1 className="text-2xl font-bold">LangRoom Component Storybook</h1>
@@ -29,7 +43,9 @@ export default function StorybookShowcasePage() {
           <Button variant="ghost">Ghost</Button>
           <Button variant="danger">Danger</Button>
           <Button variant="subtle">Subtle</Button>
-          <Button variant="primary" isLoading>Loading</Button>
+          <Button variant="primary" isLoading>
+            Loading
+          </Button>
           <Button size="sm">Small</Button>
           <Button size="lg">Large</Button>
         </div>
@@ -52,8 +68,17 @@ export default function StorybookShowcasePage() {
       <section className="space-y-3 max-w-sm">
         <h2 className="text-lg font-semibold">3. Form Inputs</h2>
         <Input label="Email Address" placeholder="student@example.com" />
-        <Input label="Invitation Code" placeholder="INV-2026-XXXX" helperText="Your teacher provides this code" />
-        <Input label="Password" type="password" error="Minimum 10 characters required" defaultValue="short" />
+        <Input
+          label="Invitation Code"
+          placeholder="INV-2026-XXXX"
+          helperText="Your teacher provides this code"
+        />
+        <Input
+          label="Password"
+          type="password"
+          error="Minimum 10 characters required"
+          defaultValue="short"
+        />
       </section>
 
       {/* Avatars Showcase */}
@@ -85,20 +110,31 @@ export default function StorybookShowcasePage() {
             </CardContent>
             <CardFooter className="justify-between">
               <span className="text-xs text-slate-500">42 listeners</span>
-              <Button size="sm" onClick={() => setModalOpen(true)}>Join Details</Button>
+              <Button size="sm" onClick={() => setModalOpen(true)}>
+                Join Details
+              </Button>
             </CardFooter>
           </Card>
         </div>
       </section>
 
       {/* Modal Dialog */}
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Join Speaking Room" description="Travel & Culture Room">
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Join Speaking Room"
+        description="Travel & Culture Room"
+      >
         <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
           Microphone will be muted upon entry. You can request speaking privileges at any time.
         </p>
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => setModalOpen(false)}>Cancel</Button>
-          <Button variant="accent" size="sm" onClick={() => setModalOpen(false)}>Enter Room</Button>
+          <Button variant="outline" size="sm" onClick={() => setModalOpen(false)}>
+            Cancel
+          </Button>
+          <Button variant="accent" size="sm" onClick={() => setModalOpen(false)}>
+            Enter Room
+          </Button>
         </div>
       </Modal>
     </div>

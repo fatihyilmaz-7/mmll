@@ -9,7 +9,15 @@ export interface AvatarProps extends React.HTMLAttributes<HTMLDivElement> {
   size?: "sm" | "md" | "lg";
 }
 
-export function Avatar({ src, alt = "Avatar", fallback, isOnline, size = "md", className, ...props }: AvatarProps) {
+export function Avatar({
+  src,
+  alt = "Avatar",
+  fallback,
+  isOnline,
+  size = "md",
+  className,
+  ...props
+}: AvatarProps) {
   const sizes = {
     sm: "h-8 w-8 text-xs",
     md: "h-10 w-10 text-sm",

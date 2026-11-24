@@ -49,7 +49,9 @@ export function Modal({ isOpen, onClose, title, description, children, className
         {(title || description) && (
           <div className="space-y-1 text-left">
             {title && <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>}
-            {description && <p className="text-xs text-slate-500 dark:text-slate-400">{description}</p>}
+            {description && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">{description}</p>
+            )}
           </div>
         )}
         <div>{children}</div>

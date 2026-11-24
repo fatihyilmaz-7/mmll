@@ -10,8 +10,8 @@
 
 | Faz | Ad | Durum | Tamamlanan/Toplam | Başlangıç | Bitiş |
 |-----|----|-------|-------------------|-----------|-------|
-| P0  | Temel (Foundation) | in_progress | 13/14 | - | - |
-| P1  | Kimlik & Güvenlik | todo | 0/22 | - | - |
+| P0  | Temel (Foundation) | done | 14/14 | - | - |
+| P1  | Kimlik & Güvenlik | in_progress | 0/22 | - | - |
 | P2  | Organizasyon | todo | 0/16 | - | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
@@ -53,7 +53,7 @@
 
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
-| T-0014 | P0 faz kapanış: testler, Storybook, lint, demo | todo | P0 | 2h | T-0001..T-0013 |
+| T-0014 | P0 faz kapanış: testler, Storybook, lint, demo | done | P0 | 2h | T-0001..T-0013 |
 
 ---
 
