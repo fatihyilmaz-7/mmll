@@ -12,11 +12,11 @@
     "T-0016"
   ],
   "tasks_summary": {
-    "todo": 141,
+    "todo": 139,
     "in_progress": 0,
     "blocked": 0,
     "review": 0,
-    "done": 15,
+    "done": 17,
     "cancelled": 0
   },
   "blockers_open": 5,
@@ -33,7 +33,7 @@
     "e2e": "n/a",
     "security_scan": "pass"
   },
-  "updated_at": "2026-11-24T07:45:00Z",
+  "updated_at": "2026-11-24T05:48:00Z",
   "completed_tasks": [
     "T-0001",
     "T-0002",
@@ -49,6 +49,9 @@
     "T-0012",
     "T-0013",
     "T-0014",
-    "T-0015"
-  ]
+    "T-0015",
+    "T-0016",
+    "T-0017"
+  ],
+  "updated_at": "2026-11-24T05:48:00Z"
 }
