@@ -151,6 +151,35 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["mfa_backup_codes"]["Insert"]>;
       };
+      auth_sessions: {
+        Row: {
+          id: string;
+          user_id: string;
+          refresh_token_hash: string;
+          family_id: string;
+          device_info: Json;
+          ip: string | null;
+          user_agent: string | null;
+          is_revoked: boolean;
+          created_at: string;
+          last_used_at: string;
+          revoked_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          refresh_token_hash: string;
+          family_id: string;
+          device_info?: Json;
+          ip?: string | null;
+          user_agent?: string | null;
+          is_revoked?: boolean;
+          created_at?: string;
+          last_used_at?: string;
+          revoked_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["auth_sessions"]["Insert"]>;
+      };
       teacher_profiles: {
         Row: {
           user_id: string;
