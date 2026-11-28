@@ -134,6 +134,23 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["invitations"]["Insert"]>;
       };
+      mfa_backup_codes: {
+        Row: {
+          id: string;
+          user_id: string;
+          code_hash: string;
+          used_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          code_hash: string;
+          used_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["mfa_backup_codes"]["Insert"]>;
+      };
       teacher_profiles: {
         Row: {
           user_id: string;

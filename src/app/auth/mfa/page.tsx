@@ -33,6 +33,42 @@ export default function MFAPage() {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [generatingBackup, setGeneratingBackup] = useState(false);
+  const [remainingBackupCount, setRemainingBackupCount] = useState<number | null>(null);
+
+  const fetchBackupCount = async () => {
+    try {
+      const res = await fetch("/api/auth/mfa/backup-codes/generate");
+      if (res.ok) {
+        const data = await res.json();
+        setRemainingBackupCount(data.remainingCount);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleGenerateBackupCodes = async () => {
+    if (!confirm("Yeni yedek kodlar oluşturmak eskilerini geçersiz kılacaktır. Devam etmek istiyor musunuz?")) return;
+    setGeneratingBackup(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/mfa/backup-codes/generate", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Yedek kodlar oluşturulamadı.");
+        return;
+      }
+      setBackupCodes(data.codes);
+      setRemainingBackupCount(data.count);
+      setSuccess("10 adet yeni yedek kod oluşturuldu. Lütfen bunları güvenli bir yere kaydedin.");
+    } catch {
+      setError("Yedek kod oluşturulurken hata oluştu.");
+    } finally {
+      setGeneratingBackup(false);
+    }
+  };
 
   const fetchFactors = async () => {
     try {
@@ -51,6 +87,7 @@ export default function MFAPage() {
 
   useEffect(() => {
     fetchFactors();
+    fetchBackupCount();
   }, []);
 
   const handleStartEnroll = async () => {
@@ -185,6 +222,68 @@ export default function MFAPage() {
                   </Button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Backup recovery codes section */}
+          {verifiedFactors.length > 0 && !enrolledData && (
+            <div className="p-4 border rounded-xl bg-slate-50 dark:bg-slate-900 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    Kurtarma / Yedek Kodları
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Telefonunuza erişemediğinizde hesabınıza girmek için kullanılır.
+                    {remainingBackupCount !== null && (
+                      <span className="ml-1 font-medium text-primary-600">
+                        (Kalan: {remainingBackupCount})
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleGenerateBackupCodes}
+                  isLoading={generatingBackup}
+                  disabled={generatingBackup}
+                >
+                  Kodları Üret
+                </Button>
+              </div>
+
+              {backupCodes && (
+                <div className="mt-3 p-3 bg-white dark:bg-slate-950 rounded-lg border dark:border-slate-800 space-y-2">
+                  <p className="text-xs font-semibold text-danger-600 dark:text-danger-400">
+                    Önemli: Bu kodlar yalnızca BİR KEZ gösterilir. Lütfen güvenli bir yere kaydedin!
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 text-center font-mono text-xs select-all py-1">
+                    {backupCodes.map((c, i) => (
+                      <div key={i} className="p-1 bg-slate-100 dark:bg-slate-900 rounded border">
+                        {c}
+                      </div>
+                    ))}
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full text-xs"
+                    onClick={() => {
+                      const text = backupCodes.join("\n");
+                      const blob = new Blob([text], { type: "text/plain" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = "langroom-backup-codes.txt";
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                  >
+                    💾 TXT Olarak İndir
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
