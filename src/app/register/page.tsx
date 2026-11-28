@@ -222,7 +222,6 @@ export default function RegisterPage() {
                 <button
                   key={opt.value}
                   type="button"
-                  role="radio"
                   aria-pressed={form.role === opt.value}
                   onClick={() => handleChange("role", opt.value)}
                   className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition-colors text-sm ${
