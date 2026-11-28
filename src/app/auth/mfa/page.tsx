@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import Image from "next/image";
+import { useSearchParams, useRouter } from "next/navigation";
 import {
   Card,
   CardHeader,
@@ -21,7 +22,12 @@ interface Factor {
   factor_type: string;
 }
 
-export default function MFAPage() {
+function MFAContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const isRequired = searchParams.get("required") === "true";
+  const redirectTarget = searchParams.get("redirect") || "/dashboard";
+
   const [factors, setFactors] = useState<Factor[]>([]);
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
@@ -189,6 +195,23 @@ export default function MFAPage() {
         </CardHeader>
 
         <CardContent className="space-y-6">
+          {isRequired && verifiedFactors.length === 0 && (
+            <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl">
+              <div className="flex gap-2">
+                <span className="text-xl">⚠️</span>
+                <div>
+                  <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                    2FA Kurulumu Zorunludur
+                  </h4>
+                  <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
+                    Öğretmen veya Yönetici rolünüz sebebiyle sisteme devam edebilmek için iki adımlı
+                    doğrulamayı etkinleştirmeniz gerekmektedir.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {error && <div className="p-3 text-sm text-danger-600 bg-danger-50 rounded-lg">{error}</div>}
           {success && <div className="p-3 text-sm text-success-600 bg-success-50 rounded-lg">{success}</div>}
 
@@ -368,12 +391,30 @@ export default function MFAPage() {
           )}
         </CardContent>
 
-        <CardFooter className="justify-center border-t pt-4 dark:border-slate-800">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+        <CardFooter className="flex flex-col gap-3 border-t pt-4 dark:border-slate-800">
+          {verifiedFactors.length > 0 && (
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              onClick={() => router.push(redirectTarget)}
+            >
+              Panele Devam Et →
+            </Button>
+          )}
+          <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
             Öğretmen ve Yönetici rolleri için 2FA etkinleştirilmesi güvenlik politikamız gereği zorunludur.
           </p>
         </CardFooter>
       </Card>
     </div>
+  );
+}
+
+export default function MFAPage() {
+  return (
+    <Suspense fallback={<div className="container max-w-xl mx-auto py-12 text-center text-sm text-slate-500">Yükleniyor...</div>}>
+      <MFAContent />
+    </Suspense>
   );
 }
