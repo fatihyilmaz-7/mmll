@@ -209,6 +209,31 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["audit_logs"]["Insert"]>;
       };
+      activity_events: {
+        Row: {
+          id: string;
+          user_id: string;
+          event_type: string;
+          session_id: string | null;
+          entity_type: string | null;
+          entity_id: string | null;
+          payload: Json;
+          client_timestamp: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          event_type: string;
+          session_id?: string | null;
+          entity_type?: string | null;
+          entity_id?: string | null;
+          payload?: Json;
+          client_timestamp?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["activity_events"]["Insert"]>;
+      };
       teacher_profiles: {
         Row: {
           user_id: string;
