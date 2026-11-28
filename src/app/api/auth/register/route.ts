@@ -195,7 +195,30 @@ export async function POST(req: NextRequest) {
     await admin.from("teacher_profiles").insert({ user_id: userId });
   }
 
-  // 6. Davetiyeyi kullanılmış işaretle
+  // 6. Sınıfa veya gruba otomatik kayıt (Davetiye kabul akışı)
+  if (invitation.class_id && role === "STUDENT") {
+    await admin.from("class_students").upsert(
+      {
+        class_id: invitation.class_id,
+        student_id: userId,
+        joined_at: new Date().toISOString(),
+      },
+      { onConflict: "class_id,student_id" }
+    );
+  }
+
+  if (invitation.group_id) {
+    await admin.from("group_members").upsert(
+      {
+        group_id: invitation.group_id,
+        user_id: userId,
+        joined_at: new Date().toISOString(),
+      },
+      { onConflict: "group_id,user_id" }
+    );
+  }
+
+  // 7. Davetiyeyi kullanılmış işaretle
   await admin
     .from("invitations")
     .update({ used_at: new Date().toISOString() })
@@ -207,6 +230,7 @@ export async function POST(req: NextRequest) {
       email,
       display_name,
       role,
+      class_id: invitation.class_id,
       message:
         "Kayıt oluşturuldu. E-posta onay bağlantınızı kontrol ediniz.",
     },
