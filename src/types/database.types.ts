@@ -180,6 +180,35 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["auth_sessions"]["Insert"]>;
       };
+      audit_logs: {
+        Row: {
+          id: string;
+          actor_id: string | null;
+          actor_role: string | null;
+          action: string;
+          target_type: string | null;
+          target_id: string | null;
+          ip: string | null;
+          user_agent: string | null;
+          changes: Json;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          actor_id?: string | null;
+          actor_role?: string | null;
+          action: string;
+          target_type?: string | null;
+          target_id?: string | null;
+          ip?: string | null;
+          user_agent?: string | null;
+          changes?: Json;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["audit_logs"]["Insert"]>;
+      };
       teacher_profiles: {
         Row: {
           user_id: string;
