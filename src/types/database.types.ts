@@ -277,6 +277,34 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["classes"]["Insert"]>;
       };
+      class_teachers: {
+        Row: {
+          class_id: string;
+          teacher_id: string;
+          created_at: string;
+        };
+        Insert: {
+          class_id: string;
+          teacher_id: string;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["class_teachers"]["Insert"]>;
+      };
+      class_students: {
+        Row: {
+          class_id: string;
+          student_id: string;
+          joined_at: string;
+          left_at: string | null;
+        };
+        Insert: {
+          class_id: string;
+          student_id: string;
+          joined_at?: string;
+          left_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["class_students"]["Insert"]>;
+      };
       speaking_rooms: {
         Row: {
           id: string;

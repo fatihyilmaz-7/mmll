@@ -245,6 +245,71 @@ paths:
         '403': { $ref: '#/components/responses/403Forbidden' }
         '404': { $ref: '#/components/responses/404NotFound' }
 
+  /classes/{id}/members:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      summary: Add class member
+      description: >
+        Adds a student (owner teacher or SuperAdmin) or a teacher (SuperAdmin only).
+        Provide userId or email. Re-adding a student clears left_at.
+      tags: [Classes]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                userId: { type: string, format: uuid }
+                email: { type: string, format: email }
+                role: { type: string, enum: [STUDENT, TEACHER] }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  member: { $ref: '#/components/schemas/ClassMemberResult' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+        '422': { $ref: '#/components/responses/400BadRequest' }
+
+  /classes/{id}/members/{userId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      summary: Remove class member
+      description: >
+        Students are soft-removed (left_at set); teachers are deleted. A student may
+        leave their own membership; other removals require owner teacher or SuperAdmin.
+      tags: [Classes]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  role: { type: string, enum: [TEACHER, STUDENT] }
+                  removed: { type: boolean }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+
   # ==========================================
   # EVENTS (§6.3)
   # ==========================================
@@ -798,6 +863,13 @@ components:
             students:
               type: array
               items: { $ref: '#/components/schemas/ClassMember' }
+    ClassMemberResult:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [TEACHER, STUDENT] }
     Event:
       type: object
       properties:

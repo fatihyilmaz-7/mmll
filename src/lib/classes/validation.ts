@@ -72,3 +72,21 @@ export const listClassesQuerySchema = z.object({
 export type CreateClassInput = z.infer<typeof createClassSchema>;
 export type UpdateClassInput = z.infer<typeof updateClassSchema>;
 export type ListClassesQuery = z.infer<typeof listClassesQuerySchema>;
+
+/**
+ * POST /api/classes/[id]/members — üye ekleme (userId veya email ile).
+ */
+export const addClassMemberSchema = z
+  .object({
+    userId: z.string().uuid("Geçerli bir kullanıcı ID'si giriniz.").optional(),
+    email: z.string().trim().email("Geçerli bir e-posta adresi giriniz.").optional(),
+    role: z.enum(["TEACHER", "STUDENT"], {
+      errorMap: () => ({ message: "Rol 'TEACHER' veya 'STUDENT' olmalıdır." }),
+    }),
+  })
+  .refine((value) => Boolean(value.userId || value.email), {
+    message: "userId veya email alanlarından biri zorunludur.",
+    path: ["email"],
+  });
+
+export type AddClassMemberInput = z.infer<typeof addClassMemberSchema>;
