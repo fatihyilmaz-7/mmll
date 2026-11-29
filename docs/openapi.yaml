@@ -936,18 +936,25 @@ paths:
   /admin/users:
     get:
       summary: List users with filters and pagination
+      description: Soft-deleted users are excluded. q searches email and display_name.
       tags: [Admin]
       security: [{ bearerAuth: [] }]
       parameters:
         - name: role
           in: query
-          schema: { type: string }
+          schema: { type: string, enum: [STUDENT, TEACHER, SUPER_ADMIN] }
         - name: status
           in: query
-          schema: { type: string }
-        - name: search
+          schema: { type: string, enum: [pending, active, suspended] }
+        - name: q
           in: query
-          schema: { type: string }
+          schema: { type: string, maxLength: 100 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
           content:
@@ -958,6 +965,10 @@ paths:
                   users:
                     type: array
                     items: { $ref: '#/components/schemas/AdminUser' }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '403': { $ref: '#/components/responses/403Forbidden' }
 
   /admin/permission-profiles:
     get:
@@ -1251,11 +1262,19 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        email: { type: string }
-        displayName: { type: string }
-        status: { type: string }
-        roles: { type: array, items: { type: string } }
-        lastSeenAt: { type: string, format: date-time }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        first_name: { type: string, nullable: true }
+        last_name: { type: string, nullable: true }
+        avatar_url: { type: string, nullable: true }
+        locale: { type: string }
+        status: { type: string, enum: [pending, active, suspended] }
+        roles: { type: array, items: { type: string, enum: [STUDENT, TEACHER, SUPER_ADMIN] } }
+        email_verified_at: { type: string, format: date-time, nullable: true }
+        last_seen_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
 
   responses:
     400BadRequest:

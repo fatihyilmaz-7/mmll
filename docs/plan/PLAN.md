@@ -12,7 +12,7 @@
 |-----|----|-------|-------------------|-----------|-------|
 | P0  | Temel (Foundation) | done | 14/14 | - | - |
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
-| P2  | Organizasyon | in_progress | 10/16 | 2026-11-29 | - |
+| P2  | Organizasyon | in_progress | 11/16 | 2026-11-29 | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
 | P5  | Speaking Club | todo | 0/16 | - | - |
@@ -152,7 +152,7 @@
 
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
-| T-0050 | Kullanıcı listeleme API (filtreleme, sayfalama, arama) | todo | P0 | 3h | T-0028 |
+| T-0050 | Kullanıcı listeleme API (filtreleme, sayfalama, arama) | done | P0 | 3h | T-0028 |
 | T-0051 | Kullanıcı tablosu UI (SuperAdmin) | todo | P0 | 4h | T-0050, T-0006 |
 | T-0052 | Toplu işlemler (bulk ops: rol değiştir, devre dışı bırak) | todo | P1 | 3h | T-0050 |
 
