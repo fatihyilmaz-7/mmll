@@ -40,3 +40,41 @@
 ### Sıradaki Adım
 
 `T-0018` (Kayıt formu UI + validasyon) `in_progress` yapılıp yazılmalı.
+
+---
+
+## S-0003 — 2026-11-29
+
+**Aktif Faz:** P2 (Organizasyon) → P3 (Mesajlaşma) geçişi
+**Önceki Durum:** P1 tamamlanmıştı (37/156), sıradaki görev T-0038.
+
+### Bu Oturumda Yapılanlar
+
+- Oturum başlangıç protokolü uygulandı: HANDOFF/STATE/CURRENT/BLOCKERS/DECISIONS okundu, `git status` + `plan:lint` doğrulandı.
+- **T-0038** (`a2d45a2`): `classes` tablosu hardening + RLS + `invitations.class_id` FK; `ClassLevel`/`ClassStatus` tipleri.
+- **T-0039** (`7e4a25e`): Sınıf CRUD API (`/api/classes`, `/api/classes/[id]`), kapsam çözümü, Zod, audit, OpenAPI.
+- **T-0040** (`7593931`): `class_teachers`/`class_students` RLS, üyelik servisi ve `members` uçları (soft leave).
+- **T-0041** (`935771b`): Öğretmen sınıf UI (`/teacher/classes`, `/teacher/classes/[id]`), paylaşılan DTO/sabitler.
+- **B-006**: T-0042 plan sıralama çelişkisi kaydedildi ve bağımlılığı düzeltildi.
+- **T-0043** (`7d49e76`): `groups` tablosu hardening + RLS + `invitations.group_id` FK.
+- **T-0044** (`03d25e9`): Grup CRUD + üyelik API'si.
+- **T-0045** (`0a53eff`): `group_members` RLS + `role_in_group`, `docs/PERMISSIONS.md` §6.
+- **T-0046** (`b0f70c0`): Grup UI (`/teacher/groups`, `/teacher/groups/[id]`).
+- **T-0047** (`d45f8f2`): Tam izin matrisi + Junior/Standard/Lead şablonları, `src/lib/permissions/types.ts`.
+- **T-0048** (`b258da0`): İzin atama/kontrol API'si + grup `can_create_groups` ve `max_group_size` zorunluluğu.
+- **T-0050** (`7f10015`): `GET /api/admin/users` (rol/durum/arama/sayfalama).
+- **T-0052** (`94c1a99`): `POST /api/admin/users/bulk` (rol/durum toplu işlemleri).
+- **T-0051** (`ffafd3e`): `/admin/users` tablo UI'sı.
+- **T-0049** (`536de65`): `/admin/permissions` izin profili UI'sı.
+- **T-0053**: P2 kapanışı — `scripts/verify-rls.mjs` (50 kontrol ✅), `docs/ORGANIZATION_VERIFICATION.md`, T-0042'nin P3 / E-CHAT'e taşınması, devir dokümanları.
+
+### Son Durum
+
+- `current_phase`: **P3** · `last_completed_task`: **T-0053** · `next_candidates`: **["T-0054"]**
+- Tamamlanan görev: **52/156** (P0 14/14, P1 23/23, P2 15/15)
+- `plan:lint` ✅ · `typecheck` ✅ · `lint` ✅ · `build` ✅ · `verify:rls` ✅ (50/50)
+- Yeni sayfalar: `/teacher/classes`, `/teacher/classes/[id]`, `/teacher/groups`, `/teacher/groups/[id]`, `/admin/users`, `/admin/permissions`
+
+### Sıradaki Adım
+
+`T-0054`: `conversations` + `conversation_members` tabloları ve tipleri (DIRECT/GROUP/CLASS/EVENT), ardından `T-0055` messages + RLS. `T-0042` bu temel üzerinde ele alınacak.

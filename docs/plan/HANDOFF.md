@@ -1,35 +1,47 @@
-# HANDOFF — P1 Tamamlandı → P2 Başlangıcı
+# HANDOFF — P2 Tamamlandı → P3 (Mesajlaşma) Başlangıcı
 
-**Tarih:** 2026-11-28
-**Tamamlanan Fazlar:** P0 (Temel), P1 (Kimlik & Güvenlik)
-**Aktif Faz:** P2 (Organizasyon & Sınıf Yönetimi)
-**Sıradaki Görev:** T-0038 (Sınıf tablosu / classes + migration)
+**Tarih:** 2026-11-29
+**Tamamlanan Fazlar:** P0 (Temel), P1 (Kimlik & Güvenlik), P2 (Organizasyon)
+**Aktif Faz:** P3 (Mesajlaşma)
+**Sıradaki Görev:** T-0054 (`conversations` + `conversation_members` tabloları)
 
 ---
 
 ## 1. Son Durum (Özet)
-1. **P1 Kimlik & Güvenlik Fazı %100 Tamamlandı:** 23 görevin tamamı (`T-0015` .. `T-0037`) eksiksiz kodlandı, test edildi ve kullanıcı talimatı gereği tamamlanan görev markdown dosyaları silindi.
-2. Toplamda 37/156 görev tamamlandı.
-3. 33 route içeren Next.js 14 App Router tam production build'i (`next build`) 0 hata ile derlendi.
-4. ESLint ve TypeScript typecheck 0 hata / 0 uyarı ile geçti.
-5. `python3 scripts/plan-lint.py` 10 kuraldan yeşil geçti.
+1. **P2 Organizasyon %100 tamamlandı (15/15):** sınıf, grup, izin profili ve SuperAdmin kullanıcı yönetimi uçtan uca (DB → API → UI).
+2. Toplam 52/156 görev tamamlandı; `STATE.completed_tasks` güncel.
+3. `T-0042` B-006 kararıyla **P3 / E-CHAT** kapsamına taşındı (bağımlılık: T-0054/T-0055).
+4. Tüm kalite kapıları yeşil: `plan:lint`, `typecheck`, `lint`, `build`, `verify:rls` (50/50).
+5. Tamamlanan görev markdown dosyaları proje kuralı gereği silindi; detaylar `CURRENT.md`, `SESSION_LOG.md` ve `docs/ORGANIZATION_VERIFICATION.md` içinde.
 
-## 2. P1 ile Eklenen Altyapı
-- **Auth & Güvenlik:** Davetiye tabanlı kayıt, e-posta doğrulama, şifre sıfırlama, argon2/zod kontrolleri, token rotasyonu & yeniden kullanım tespiti (`auth_sessions`), cihaz yönetimi & uzaktan çıkış.
-- **2FA / MFA:** TOTP kayıt, QR kod üretimi, TOTP doğrulama, tek seferlik 10 yedek kod üretme/indirme/kullanma, öğretmen/admin için 2FA zorunluluk politikası.
-- **RBAC & RLS:** `STUDENT`, `TEACHER`, `SUPER_ADMIN` rol matrisi, PostgreSQL RLS politikaları, Next.js Middleware route guard, `teacher_students` scope görünümü ve izolasyon kontrolleri.
-- **Audit & Telemetri:** `audit_logs` tablosu (append-only, silinemezlik trigger'ı), `activity_events` telemetri kayıt ve ingestion API'si.
-- **Davetiye Sistemi:** `invitations` API'si, token doğrulama/kabul, sınıfa otomatik üyelik, öğretmen davetiye yönetim UI (`/teacher/invitations`).
+## 2. P2 ile Eklenen Altyapı
+- **Migration'lar:** `20261129_012` (classes), `_013` (class relations), `_014` (groups), `_015` (group scope), `_016` (permission profiles).
+- **RLS yardımcıları:** `is_class_owner`, `is_class_teacher`, `is_class_student`, `is_group_owner`, `is_group_member` (tümü SECURITY DEFINER, recursion yok).
+- **Servisler:** `src/lib/db/{classes,class-members,groups,group-members,users}.ts`, `src/lib/permissions/{types,service,validation}.ts`, `src/lib/users/bulk.ts`.
+- **API:** classes + members, groups + members, permission profiles, admin users + bulk, `/api/me/permissions`.
+- **UI:** `/teacher/classes`, `/teacher/classes/[id]`, `/teacher/groups`, `/teacher/groups/[id]`, `/admin/users`, `/admin/permissions`.
+- **Denetim:** `audit_logs` eylemleri `CLASS_*`, `GROUP_*`, `PERMISSION_PROFILE_*`, `USER_SUSPENDED/ACTIVATED`.
 
-## 3. Sıradaki Faz (P2: Organizasyon & Sınıf Yönetimi)
-- `T-0038`: Sınıf tablosu (`classes`) + migration
-- `T-0039`: Sınıf oluşturma/düzenleme API
-- `T-0040`: Sınıf-öğretmen ve sınıf-öğrenci ilişki tabloları + RLS
-- `T-0041`: Sınıfa öğrenci ekleme/çıkarma API
-- `T-0042`: Sınıf listeleme ve detay API
+## 3. Sıradaki Faz (P3: Mesajlaşma)
+- `T-0054`: `conversations` + `conversation_members` (DIRECT/GROUP/CLASS/EVENT) — bağımlılık T-0040 ✅
+- `T-0055`: `messages` tablosu + RLS
+- `T-0056`: Mesaj CRUD API
+- `T-0057`: Supabase Realtime
+- `T-0058/T-0059`: Mesajlaşma UI
+- `T-0042`: sınıf konuşma kanalı (T-0054/T-0055 sonrası)
+
+ERD referansı: `docs/ERD.md` `conversations`, `conversation_members`, `messages`, `files`, `message_reports`.
 
 ## 4. Kalite Durumu
-- `lint`: pass (0 warnings, 0 errors)
-- `typecheck`: pass (0 errors)
-- `build`: pass (33 routes compiled successfully)
-- `plan:lint`: pass (10/10 checks clean)
+| Kontrol | Sonuç |
+|---|---|
+| `npm run plan:lint` | ✅ temiz |
+| `npm run typecheck` | ✅ 0 hata |
+| `npm run lint` | ✅ 0 uyarı |
+| `npm run build` | ✅ derlendi |
+| `npm run verify:rls` | ✅ 50 kontrol, 0 hata |
+
+## 5. Notlar / Riskler
+- Bu ortamda Docker/Postgres yok; migration'lar **statik** doğrulandı. Yerel stack açıldığında `supabase/migrations` altındaki 16 dosya sırayla uygulanmalı ve RLS davranışı canlı test edilmeli.
+- Birim test altyapısı (Vitest/Jest) yok; eklenirse P3 servisleri için test yazılmalı.
+- Kullanıcı kararı bekleyen engeller: B-001, B-002, B-003, B-004, B-005.

@@ -12,8 +12,8 @@
 |-----|----|-------|-------------------|-----------|-------|
 | P0  | Temel (Foundation) | done | 14/14 | - | - |
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
-| P2  | Organizasyon | in_progress | 14/16 | 2026-11-29 | - |
-| P3  | Mesajlaşma | todo | 0/14 | - | - |
+| P2  | Organizasyon | done | 15/15 | 2026-11-29 | 2026-11-29 |
+| P3  | Mesajlaşma | in_progress | 0/15 | 2026-11-29 | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
 | P5  | Speaking Club | todo | 0/16 | - | - |
 | P6  | Ders Çağrısı | todo | 0/8 | - | - |
@@ -129,7 +129,6 @@
 | T-0039 | Sınıf CRUD API (oluştur/oku/güncelle/sil) | done | P0 | 3h | T-0038 |
 | T-0040 | Sınıf-öğretmen ve sınıf-öğrenci ilişki tabloları + RLS | done | P0 | 3h | T-0038, T-0028 |
 | T-0041 | Sınıf yönetim UI (öğretmen) | done | P0 | 4h | T-0039, T-0006 |
-| T-0042 | Sınıf konuşma kanalı (class conversation) | todo | P1 | 3h | T-0040, T-0054, T-0055 |
 
 ### E-GROUP: Grup Yönetimi
 
@@ -160,7 +159,7 @@
 
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
-| T-0053 | P2 faz kapanış: organizasyon testleri, RLS doğrulama, demo | todo | P0 | 2h | T-0038..T-0052 |
+| T-0053 | P2 faz kapanış: organizasyon testleri, RLS doğrulama, demo | done | P0 | 2h | T-0038..T-0052 (T-0042 hariç, P3'e taşındı) |
 
 ---
 
@@ -176,6 +175,7 @@
 | T-0057 | Supabase Realtime entegrasyonu (mesaj canlı akış) | todo | P0 | 3h | T-0056 |
 | T-0058 | Mesajlaşma UI (konuşma listesi + mesaj ekranı) | todo | P0 | 4h | T-0057, T-0006 |
 | T-0059 | Yeni konuşma başlatma (DM + grup) UI | todo | P1 | 3h | T-0058 |
+| T-0042 | Sınıf konuşma kanalı (class conversation) | todo | P1 | 3h | T-0040, T-0054, T-0055 |
 
 ### E-PDF: PDF Yükleme & Paylaşım
 

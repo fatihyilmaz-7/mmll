@@ -12,6 +12,7 @@
     "plan:lint": "python3 scripts/plan-lint.py",
     "plan:next": "python3 scripts/plan-lint.py --next",
     "plan:status": "python3 scripts/plan-lint.py --status",
+    "verify:rls": "node scripts/verify-rls.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
