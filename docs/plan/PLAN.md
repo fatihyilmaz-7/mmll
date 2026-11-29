@@ -12,7 +12,7 @@
 |-----|----|-------|-------------------|-----------|-------|
 | P0  | Temel (Foundation) | done | 14/14 | - | - |
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
-| P2  | Organizasyon | in_progress | 13/16 | 2026-11-29 | - |
+| P2  | Organizasyon | in_progress | 14/16 | 2026-11-29 | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
 | P5  | Speaking Club | todo | 0/16 | - | - |
@@ -146,7 +146,7 @@
 |----|-------|-------|---------|--------|------------|
 | T-0047 | Yetki profil tablosu (permission_profiles) + şablonlar (Junior/Standard/Lead) | done | P0 | 3h | T-0027 |
 | T-0048 | Yetki profil atama ve kontrol API'si | done | P0 | 3h | T-0047 |
-| T-0049 | Yetki profil yönetim UI (SuperAdmin) | todo | P1 | 3h | T-0048, T-0006 |
+| T-0049 | Yetki profil yönetim UI (SuperAdmin) | done | P1 | 3h | T-0048, T-0006 |
 
 ### E-ADMIN-USER: SuperAdmin Kullanıcı Yönetimi
 
