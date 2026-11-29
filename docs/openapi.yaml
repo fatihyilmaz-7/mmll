@@ -970,6 +970,49 @@ paths:
                   offset: { type: integer }
         '403': { $ref: '#/components/responses/403Forbidden' }
 
+  /admin/users/bulk:
+    post:
+      summary: Bulk user operations
+      description: >
+        Assign/remove a role or suspend/activate up to 100 users. Each user is processed
+        independently; per-user errors are reported in results. Suspending yourself or
+        removing your own SUPER_ADMIN role is rejected.
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds, action]
+              properties:
+                userIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: string, format: uuid }
+                action: { type: string, enum: [ASSIGN_ROLE, REMOVE_ROLE, SUSPEND, ACTIVATE] }
+                role: { type: string, enum: [STUDENT, TEACHER, SUPER_ADMIN] }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        userId: { type: string, format: uuid }
+                        success: { type: boolean }
+                        error: { type: string }
+                  succeeded: { type: integer }
+                  failed: { type: integer }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
   /admin/permission-profiles:
     get:
       summary: List permission profiles (templates and custom)
