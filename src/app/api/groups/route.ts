@@ -3,6 +3,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getUserProfile } from "@/lib/db/profiles";
 import { createGroup, listGroups } from "@/lib/db/groups";
 import { createGroupSchema, listGroupsQuerySchema } from "@/lib/groups/validation";
+import { assertTeacherPermission } from "@/lib/permissions/service";
+import { ForbiddenError } from "@/lib/auth/rbac";
 import { recordAuditLog } from "@/lib/audit/logger";
 
 /**
@@ -97,6 +99,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    await assertTeacherPermission(
+      { userId: user.id, roles: profile.roles },
+      "can_create_groups",
+      "Grup oluşturma izniniz profilinizde kapalıdır."
+    );
+
     const created = await createGroup({ userId: user.id, roles: profile.roles }, parsed.data);
 
     await recordAuditLog({
@@ -110,6 +118,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ group: created }, { status: 201 });
   } catch (err: unknown) {
+    if (err instanceof ForbiddenError) {
+      return NextResponse.json({ error: err.message }, { status: 403 });
+    }
     const msg = err instanceof Error ? err.message : "Grup oluşturulamadı.";
     console.error("[Groups] POST failed:", msg);
     return NextResponse.json({ error: msg }, { status: 500 });

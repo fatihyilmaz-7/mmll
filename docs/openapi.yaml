@@ -959,16 +959,47 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/AdminUser' }
 
-  /admin/teachers/{id}/permissions:
-    patch:
-      summary: Update teacher permission profile flags
+  /admin/permission-profiles:
+    get:
+      summary: List permission profiles (templates and custom)
       tags: [Admin]
       security: [{ bearerAuth: [] }]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profiles:
+                    type: array
+                    items: { $ref: '#/components/schemas/PermissionProfile' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
+  /admin/teachers/{id}/permissions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Get teacher effective permission profile
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeacherPermissionContext' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+    patch:
+      summary: Assign template or custom permission profile
+      description: >
+        Provide profileId, templateName (Junior/Standard/Lead) or customPermissions.
+        Custom permissions are normalized against the Standard defaults and stored
+        as a new non-template profile.
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
       requestBody:
         required: true
         content:
@@ -976,10 +1007,34 @@ paths:
             schema:
               type: object
               properties:
-                permissionProfileId: { type: string, format: uuid }
+                profileId: { type: string, format: uuid }
+                templateName: { type: string, enum: [Junior, Standard, Lead] }
                 customPermissions: { type: object }
       responses:
-        '200': { description: Permissions updated and logged to audit }
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeacherPermissionContext' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
+  /me/permissions:
+    get:
+      summary: Get current user's effective permissions
+      description: permissions=null means unrestricted (SuperAdmin or non-teacher).
+      tags: [Classes]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  roles:
+                    type: array
+                    items: { type: string }
+                  permissions: { $ref: '#/components/schemas/TeacherPermissions' }
+        '401': { $ref: '#/components/responses/401Unauthorized' }
 
 components:
   securitySchemes:
@@ -1070,6 +1125,41 @@ components:
             members:
               type: array
               items: { $ref: '#/components/schemas/ClassMember' }
+    TeacherPermissions:
+      type: object
+      properties:
+        view_student_game_metrics: { type: string, enum: [none, own_students, all_class] }
+        view_student_session_logs: { type: string, enum: [none, summary, detailed] }
+        view_student_speaking_stats: { type: string, enum: [none, summary, detailed] }
+        view_student_error_analysis: { type: boolean }
+        metrics_time_window: { type: string, enum: [7d, 30d, 90d, unlimited] }
+        view_student_pii: { type: boolean }
+        can_create_events: { type: boolean }
+        can_create_groups: { type: boolean }
+        can_start_lesson_call: { type: boolean }
+        can_send_pdf: { type: boolean }
+        can_export_data: { type: boolean }
+        can_view_speaking_recordings: { type: boolean }
+        can_add_outside_students: { type: boolean }
+        max_group_size: { type: integer }
+        max_event_participants: { type: integer }
+    PermissionProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        is_template: { type: boolean }
+        permissions: { $ref: '#/components/schemas/TeacherPermissions' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TeacherPermissionContext:
+      type: object
+      properties:
+        teacherId: { type: string, format: uuid }
+        profileId: { type: string, format: uuid, nullable: true }
+        profileName: { type: string, nullable: true }
+        isTemplate: { type: boolean }
+        permissions: { $ref: '#/components/schemas/TeacherPermissions' }
     Event:
       type: object
       properties:

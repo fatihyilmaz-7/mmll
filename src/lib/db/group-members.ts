@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ForbiddenError } from "@/lib/auth/rbac";
 import type { ScopeContext } from "@/lib/auth/scope";
 import { GroupNotFoundError } from "@/lib/db/groups";
+import { getGroupSizeLimit } from "@/lib/permissions/service";
 import type { AddGroupMemberInput } from "@/lib/groups/validation";
 
 export interface GroupMemberResult {
@@ -73,6 +74,29 @@ export async function addGroupMember(
   const target = await resolveTargetUser(input);
 
   const admin = createAdminClient() as any;
+
+  // Üye kotası (izin profili max_group_size). Mevcut aktif üyeyi yeniden
+  // eklemek kota kontrolüne takılmaz.
+  const { data: existing } = await admin
+    .from("group_members")
+    .select("left_at")
+    .eq("group_id", groupId)
+    .eq("user_id", target.id)
+    .maybeSingle();
+
+  const limit = await getGroupSizeLimit(actor);
+  if (limit !== null && (!existing || existing.left_at)) {
+    const { count } = await admin
+      .from("group_members")
+      .select("user_id", { count: "exact", head: true })
+      .eq("group_id", groupId)
+      .is("left_at", null);
+
+    if ((count || 0) >= limit) {
+      throw new Error(`Grup üye kotası doldu (en fazla ${limit} üye).`);
+    }
+  }
+
   const { error } = await admin.from("group_members").upsert(
     {
       group_id: groupId,
