@@ -14,6 +14,7 @@ export type MessageKind = "TEXT" | "PDF" | "SYSTEM" | "CALL_INVITE";
 export type ClassLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 export type ClassStatus = "active" | "archived";
 export type GroupType = "custom" | "class_auto";
+export type GroupMemberRole = "admin" | "member";
 
 export interface Database {
   public: {
@@ -330,12 +331,14 @@ export interface Database {
         Row: {
           group_id: string;
           user_id: string;
+          role_in_group: GroupMemberRole;
           joined_at: string;
           left_at: string | null;
         };
         Insert: {
           group_id: string;
           user_id: string;
+          role_in_group?: GroupMemberRole;
           joined_at?: string;
           left_at?: string | null;
         };

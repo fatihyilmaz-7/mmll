@@ -101,3 +101,54 @@ Each teacher is associated with a `teacher_permission_profiles` entry (custom or
 - SuperAdmin bypasses RLS using PostgreSQL role `service_role` in administrative Edge Functions, while client operations run as authenticated user with JWT claim `sub` and `role`.
 - Student isolation: `auth.uid() = user_id` for private records.
 - Teacher isolation: `EXISTS (SELECT 1 FROM teacher_students WHERE teacher_id = auth.uid() AND student_id = user_id)`.
+
+---
+
+## 6. Class & Group Scope Rules (P2 — T-0038, T-0040, T-0043, T-0045)
+
+RLS policies never reference another policy-protected table directly; they call
+`SECURITY DEFINER` helpers to avoid infinite recursion:
+
+| Helper | Purpose |
+|---|---|
+| `is_super_admin(user_id)` | Global bypass check |
+| `is_teacher(user_id)` / `is_student(user_id)` | Role checks |
+| `is_class_owner(class_id, user_id)` | `classes.created_by = user_id` |
+| `is_class_teacher(class_id, user_id)` | Row exists in `class_teachers` |
+| `is_class_student(class_id, user_id)` | Active row in `class_students` (`left_at IS NULL`) |
+| `is_group_owner(group_id, user_id)` | `groups.created_by = user_id` |
+| `is_group_member(group_id, user_id)` | Active row in `group_members` |
+
+### classes
+| Operation | Allowed when |
+|---|---|
+| SELECT | SuperAdmin, owner teacher, assigned teacher, enrolled student |
+| INSERT | Teacher/SuperAdmin and `created_by = auth.uid()` |
+| UPDATE | Owner teacher or SuperAdmin |
+| DELETE | SuperAdmin only (teachers archive via `status = 'archived'`) |
+
+### class_teachers / class_students
+| Operation | Allowed when |
+|---|---|
+| SELECT | Anyone who can see the class (member, owner, SuperAdmin) |
+| INSERT / UPDATE / DELETE | Class owner or SuperAdmin |
+
+### groups
+| Operation | Allowed when |
+|---|---|
+| SELECT | SuperAdmin, owner, active member |
+| INSERT | Teacher/SuperAdmin and `created_by = auth.uid()` |
+| UPDATE | Owner or SuperAdmin |
+| DELETE | SuperAdmin only |
+
+### group_members
+| Operation | Allowed when |
+|---|---|
+| SELECT | Self, SuperAdmin, group owner, active group members |
+| INSERT / UPDATE / DELETE | Group owner or SuperAdmin |
+
+**Soft leave semantics:** both `class_students` and `group_members` keep history via
+`left_at`. Re-adding a member clears `left_at`, restoring membership. The
+`teacher_students` scope view only counts rows where `left_at IS NULL`, so leaving a
+group/class immediately removes the teacher's access to that student (except while a
+shared event is live).
