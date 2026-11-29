@@ -11,6 +11,9 @@ export type TopicType = "GAME" | "FILM" | "SPEAKING_CLUB" | "LESSON";
 export type LinkKind = "INTERNAL_GAME" | "SPEAKING_ROOM" | "GOOGLE_MEET";
 export type EventStatus = "draft" | "scheduled" | "live" | "ended" | "cancelled";
 export type MessageKind = "TEXT" | "PDF" | "SYSTEM" | "CALL_INVITE";
+export type ClassLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
+export type ClassStatus = "active" | "archived";
+export type GroupType = "custom" | "class_auto";
 
 export interface Database {
   public: {
@@ -255,20 +258,20 @@ export interface Database {
         Row: {
           id: string;
           name: string;
-          level: string;
+          level: ClassLevel;
           description: string | null;
-          created_by: string;
-          status: string;
+          created_by: string | null;
+          status: ClassStatus;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
           name: string;
-          level: string;
+          level?: ClassLevel;
           description?: string | null;
-          created_by: string;
-          status?: string;
+          created_by?: string | null;
+          status?: ClassStatus;
           created_at?: string;
           updated_at?: string;
         };
