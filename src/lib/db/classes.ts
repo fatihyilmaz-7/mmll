@@ -2,6 +2,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { canAccessClass, type ScopeContext } from "@/lib/auth/scope";
 import { ForbiddenError } from "@/lib/auth/rbac";
 import type { ClassLevel, ClassStatus } from "@/types/database.types";
+import type {
+  ClassDetailDTO,
+  ClassMemberDTO,
+  ClassSummaryDTO,
+} from "@/lib/classes/types";
 import type { CreateClassInput, ListClassesQuery, UpdateClassInput } from "@/lib/classes/validation";
 
 export class ClassNotFoundError extends Error {
@@ -11,30 +16,9 @@ export class ClassNotFoundError extends Error {
   }
 }
 
-export interface ClassMember {
-  id: string;
-  display_name: string;
-  email: string;
-  joined_at?: string | null;
-}
-
-export interface ClassSummary {
-  id: string;
-  name: string;
-  level: ClassLevel;
-  description: string | null;
-  created_by: string | null;
-  status: ClassStatus;
-  created_at: string;
-  updated_at: string;
-  teacher_count: number;
-  student_count: number;
-}
-
-export interface ClassDetail extends ClassSummary {
-  teachers: ClassMember[];
-  students: ClassMember[];
-}
+export type ClassMember = ClassMemberDTO;
+export type ClassSummary = ClassSummaryDTO;
+export type ClassDetail = ClassDetailDTO;
 
 interface ClassRow {
   id: string;

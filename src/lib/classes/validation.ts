@@ -1,10 +1,8 @@
 import { z } from "zod";
+import { CLASS_LEVELS, CLASS_STATUSES } from "@/lib/classes/constants";
 
-export const CLASS_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
-export const CLASS_STATUSES = ["active", "archived"] as const;
-
-export type ClassLevelInput = (typeof CLASS_LEVELS)[number];
-export type ClassStatusInput = (typeof CLASS_STATUSES)[number];
+export { CLASS_LEVELS, CLASS_STATUSES } from "@/lib/classes/constants";
+export type { ClassLevelInput, ClassStatusInput } from "@/lib/classes/constants";
 
 /**
  * POST /api/classes — sınıf oluşturma girdisi (ERD.md "classes").

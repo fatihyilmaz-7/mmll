@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Card,
   CardHeader,
@@ -112,9 +113,16 @@ export default function TeacherInvitationsPage() {
             Öğrencilerin platforma ve sınıflarınıza katılması için güvenli, tek kullanımlık davetiyeler oluşturun.
           </p>
         </div>
-        <Button variant="primary" onClick={() => setModalOpen(true)}>
-          + Yeni Davetiye Oluştur
-        </Button>
+        <div className="flex gap-2">
+          <Link href="/teacher/classes">
+            <Button variant="outline" size="sm">
+              Sınıflarım
+            </Button>
+          </Link>
+          <Button variant="primary" onClick={() => setModalOpen(true)}>
+            + Yeni Davetiye Oluştur
+          </Button>
+        </div>
       </div>
 
       {error && <div className="p-3 text-sm text-danger-600 bg-danger-50 rounded-lg">{error}</div>}
