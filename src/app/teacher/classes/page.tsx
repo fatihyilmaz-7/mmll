@@ -9,9 +9,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Input,
   Modal,
   useToast,
@@ -146,6 +143,11 @@ export default function TeacherClassesPage() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Link href="/teacher/groups">
+            <Button variant="outline" size="sm">
+              Gruplar
+            </Button>
+          </Link>
           <Link href="/teacher/invitations">
             <Button variant="outline" size="sm">
               Davetiyeler

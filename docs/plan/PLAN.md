@@ -12,7 +12,7 @@
 |-----|----|-------|-------------------|-----------|-------|
 | P0  | Temel (Foundation) | done | 14/14 | - | - |
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
-| P2  | Organizasyon | in_progress | 7/16 | 2026-11-29 | - |
+| P2  | Organizasyon | in_progress | 8/16 | 2026-11-29 | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
 | P5  | Speaking Club | todo | 0/16 | - | - |
@@ -138,7 +138,7 @@
 | T-0043 | Grup tablosu + migration | done | P1 | 2h | T-0038 |
 | T-0044 | Grup CRUD API + üyelik yönetimi | done | P1 | 3h | T-0043 |
 | T-0045 | Grup scope kuralları ve RLS | done | P1 | 2h | T-0043, T-0028 |
-| T-0046 | Grup yönetim UI | todo | P1 | 3h | T-0044, T-0006 |
+| T-0046 | Grup yönetim UI | done | P1 | 3h | T-0044, T-0006 |
 
 ### E-PERM: Öğretmen Yetki Profilleri
 
