@@ -12,7 +12,7 @@
 |-----|----|-------|-------------------|-----------|-------|
 | P0  | Temel (Foundation) | done | 14/14 | - | - |
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
-| P2  | Organizasyon | in_progress | 1/16 | 2026-11-29 | - |
+| P2  | Organizasyon | in_progress | 2/16 | 2026-11-29 | - |
 | P3  | Mesajlaşma | todo | 0/14 | - | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
 | P5  | Speaking Club | todo | 0/16 | - | - |
@@ -126,7 +126,7 @@
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
 | T-0038 | Sınıf tablosu (classes) + migration | done | P0 | 2h | T-0028 |
-| T-0039 | Sınıf CRUD API (oluştur/oku/güncelle/sil) | todo | P0 | 3h | T-0038 |
+| T-0039 | Sınıf CRUD API (oluştur/oku/güncelle/sil) | done | P0 | 3h | T-0038 |
 | T-0040 | Sınıf-öğretmen ve sınıf-öğrenci ilişki tabloları + RLS | todo | P0 | 3h | T-0038, T-0028 |
 | T-0041 | Sınıf yönetim UI (öğretmen) | todo | P0 | 4h | T-0039, T-0006 |
 | T-0042 | Sınıf konuşma kanalı (class conversation) | todo | P1 | 3h | T-0040 |

@@ -81,6 +81,16 @@ export async function canAccessClass(
       .maybeSingle();
 
     if (data) return true;
+
+    // Sınıfı oluşturan öğretmen, ilişki kaydı henüz yoksa da erişebilir.
+    const { data: owned } = await admin
+      .from("classes")
+      .select("id")
+      .eq("id", classId)
+      .eq("created_by", actor.userId)
+      .maybeSingle();
+
+    if (owned) return true;
   }
 
   if (actor.roles.includes("STUDENT")) {
