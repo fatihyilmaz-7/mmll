@@ -67,3 +67,16 @@
 | **Açıklama**   | PWA ile başlanacak (ADR-001) ancak native uygulama (React Native / Flutter / Capacitor) için bütçe ve zaman çizelgesi belirlenmedi. iOS PWA kısıtlamaları (R-001) nedeniyle native geçiş zamanlaması kritik. |
 | **Çözüm için** | Bütçe planlaması ve kullanıcı kararı            |
 | **Sahibi**     | Proje sahibi (kullanıcı)                        |
+
+---
+
+## B-006: T-0042 (Sınıf Konuşma Kanalı) Plan Sıralaması
+
+| Alan           | Değer                                           |
+| -------------- | ----------------------------------------------- |
+| **Durum**      | 🟢 Çözüldü                                      |
+| **Tarih**      | 2026-11-29                                      |
+| **Etkileyen**  | P2 — T-0042, P3 — T-0054/T-0055                 |
+| **Açıklama**   | T-0042 "sınıf konuşma kanalı", P3'te oluşturulacak `conversations` / `messages` tablolarına dayanıyor ancak planda T-0042, T-0054/T-0055'ten önce sıralanmıştı. Bu sırayla uygulanırsa mesajlaşma şeması P2'de erken ve çift tanımlanma riski taşır. |
+| **Çözüm**      | T-0042'nin bağımlılıkları `T-0040, T-0054, T-0055` olarak düzeltildi; T-0042 P3 mesajlaşma temeli tamamlandıktan sonra ele alınacak. P2'de E-GROUP (T-0043..T-0046) ile devam edildi. |
+| **Sahibi**     | Geliştirici (plan onarımı)                      |

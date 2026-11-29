@@ -305,6 +305,42 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["class_students"]["Insert"]>;
       };
+      groups: {
+        Row: {
+          id: string;
+          name: string;
+          type: GroupType;
+          created_by: string | null;
+          description: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          type?: GroupType;
+          created_by?: string | null;
+          description?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["groups"]["Insert"]>;
+      };
+      group_members: {
+        Row: {
+          group_id: string;
+          user_id: string;
+          joined_at: string;
+          left_at: string | null;
+        };
+        Insert: {
+          group_id: string;
+          user_id: string;
+          joined_at?: string;
+          left_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["group_members"]["Insert"]>;
+      };
       speaking_rooms: {
         Row: {
           id: string;
