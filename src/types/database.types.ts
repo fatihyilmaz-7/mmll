@@ -379,6 +379,33 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["conversation_members"]["Insert"]>;
       };
+      messages: {
+        Row: {
+          id: string;
+          conversation_id: string;
+          sender_id: string | null;
+          kind: MessageKind;
+          body: string | null;
+          file_id: string | null;
+          call_id: string | null;
+          created_at: string;
+          edited_at: string | null;
+          deleted_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          conversation_id: string;
+          sender_id?: string | null;
+          kind?: MessageKind;
+          body?: string | null;
+          file_id?: string | null;
+          call_id?: string | null;
+          created_at?: string;
+          edited_at?: string | null;
+          deleted_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["messages"]["Insert"]>;
+      };
       speaking_rooms: {
         Row: {
           id: string;

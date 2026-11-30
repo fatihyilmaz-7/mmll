@@ -48,6 +48,7 @@ const REQUIRED_RLS_TABLES = [
   "group_members",
   "conversations",
   "conversation_members",
+  "messages",
 ];
 
 const REQUIRED_HELPERS = [
