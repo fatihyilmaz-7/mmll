@@ -15,6 +15,7 @@ export type ClassLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 export type ClassStatus = "active" | "archived";
 export type GroupType = "custom" | "class_auto";
 export type GroupMemberRole = "admin" | "member";
+export type ConversationType = "DIRECT" | "GROUP" | "CLASS" | "EVENT";
 
 export interface Database {
   public: {
@@ -343,6 +344,40 @@ export interface Database {
           left_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["group_members"]["Insert"]>;
+      };
+      conversations: {
+        Row: {
+          id: string;
+          type: ConversationType;
+          ref_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          type: ConversationType;
+          ref_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["conversations"]["Insert"]>;
+      };
+      conversation_members: {
+        Row: {
+          conversation_id: string;
+          user_id: string;
+          last_read_message_id: string | null;
+          muted_until: string | null;
+          joined_at: string;
+        };
+        Insert: {
+          conversation_id: string;
+          user_id: string;
+          last_read_message_id?: string | null;
+          muted_until?: string | null;
+          joined_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["conversation_members"]["Insert"]>;
       };
       speaking_rooms: {
         Row: {

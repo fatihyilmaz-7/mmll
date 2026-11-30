@@ -46,6 +46,8 @@ const REQUIRED_RLS_TABLES = [
   "class_students",
   "groups",
   "group_members",
+  "conversations",
+  "conversation_members",
 ];
 
 const REQUIRED_HELPERS = [
@@ -56,6 +58,7 @@ const REQUIRED_HELPERS = [
   "is_class_student",
   "is_group_owner",
   "is_group_member",
+  "is_conversation_member",
 ];
 
 const failures = [];

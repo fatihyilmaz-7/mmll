@@ -13,7 +13,7 @@
 | P0  | Temel (Foundation) | done | 14/14 | - | - |
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
 | P2  | Organizasyon | done | 15/15 | 2026-11-29 | 2026-11-29 |
-| P3  | Mesajlaşma | in_progress | 0/15 | 2026-11-29 | - |
+| P3  | Mesajlaşma | in_progress | 1/15 | 2026-11-30 | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
 | P5  | Speaking Club | todo | 0/16 | - | - |
 | P6  | Ders Çağrısı | todo | 0/8 | - | - |
@@ -169,7 +169,7 @@
 
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
-| T-0054 | Konuşma (conversations) tablosu + tipler (DM/group/class/event) | todo | P0 | 3h | T-0040 |
+| T-0054 | Konuşma (conversations) tablosu + tipler (DM/group/class/event) | done | P0 | 3h | T-0040 |
 | T-0055 | Mesaj (messages) tablosu + RLS | todo | P0 | 3h | T-0054 |
 | T-0056 | Mesaj CRUD API (gönder/düzenle/sil/oku) | todo | P0 | 3h | T-0055 |
 | T-0057 | Supabase Realtime entegrasyonu (mesaj canlı akış) | todo | P0 | 3h | T-0056 |
