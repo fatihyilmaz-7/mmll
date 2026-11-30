@@ -491,6 +491,45 @@ paths:
         '403': { $ref: '#/components/responses/403Forbidden' }
         '404': { $ref: '#/components/responses/404NotFound' }
 
+  /classes/{id}/conversation:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Get class conversation channel id (or null)
+      tags: [Classes]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  classId: { type: string, format: uuid }
+                  conversationId: { type: string, format: uuid, nullable: true }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+    post:
+      summary: Open class conversation channel (idempotent)
+      description: >
+        Creates the CLASS conversation for the class (or reuses it) and re-syncs members
+        from class_teachers + active class_students.
+      tags: [Classes]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  classId: { type: string, format: uuid }
+                  conversationId: { type: string, format: uuid }
+                  url: { type: string, example: /messages/<conversationId> }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
   # ==========================================
   # CONVERSATIONS & MESSAGES (§5.5)
   # ==========================================

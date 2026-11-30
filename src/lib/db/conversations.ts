@@ -67,7 +67,10 @@ async function resolveRefMemberIds(
   return Array.from(ids);
 }
 
-async function findExistingRefConversation(
+/**
+ * `(type, ref_id)` ile tanımlı kanalın ID'sini döndürür; yoksa null.
+ */
+export async function getRefConversationId(
   type: ConversationType,
   refId: string
 ): Promise<string | null> {
@@ -197,7 +200,7 @@ export async function createConversation(
     }
   }
 
-  const existing = await findExistingRefConversation(input.type, refId);
+  const existing = await getRefConversationId(input.type, refId);
   if (existing) {
     // Üyelikler kaynaktan güncel tutulur (yeni katılanlar kanala eklenir).
     const memberIds = await resolveRefMemberIds(input.type, refId);
