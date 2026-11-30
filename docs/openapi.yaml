@@ -1055,9 +1055,53 @@ paths:
   # ==========================================
   # FILES & UPLOAD (§4.2)
   # ==========================================
+  /files/{id}/url:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Create short-lived signed download URL
+      description: >
+        Allowed for the owner, SuperAdmin, or a member of a conversation where the file
+        was shared. Infected files are rejected. URL expires in 60 seconds.
+      tags: [Files]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string }
+                  expires_in: { type: integer, example: 60 }
+                  file: { $ref: '#/components/schemas/FileRecord' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+
   /files:
+    get:
+      summary: List my uploaded files
+      tags: [Files]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  files:
+                    type: array
+                    items: { $ref: '#/components/schemas/FileRecord' }
+        '401': { $ref: '#/components/responses/401Unauthorized' }
     post:
-      summary: Upload file (PDF / Avatar)
+      summary: Upload PDF (teacher/admin, can_send_pdf)
+      description: >
+        multipart/form-data with a single `file` field. Validated for PDF extension/MIME,
+        10 MB size limit and %PDF- magic bytes. Stored in the private documents bucket.
       tags: [Files]
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -1066,15 +1110,18 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [file, kind]
+              required: [file]
               properties:
-                kind: { type: string, enum: [PDF, AVATAR] }
                 file: { type: string, format: binary }
       responses:
         '201':
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/File' }
+              schema:
+                type: object
+                properties:
+                  file: { $ref: '#/components/schemas/FileRecord' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
 
   # ==========================================
   # SUPERADMIN ENDPOINTS (§11)
@@ -1516,6 +1563,19 @@ components:
         id: { type: string, format: uuid }
         storageKey: { type: string }
         url: { type: string }
+    FileRecord:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid, nullable: true }
+        kind: { type: string, enum: [PDF, AVATAR] }
+        storage_key: { type: string }
+        file_name: { type: string }
+        mime: { type: string }
+        size: { type: integer }
+        sha256: { type: string, nullable: true }
+        av_scan_status: { type: string, enum: [pending, clean, infected] }
+        created_at: { type: string, format: date-time }
     AdminUser:
       type: object
       properties:

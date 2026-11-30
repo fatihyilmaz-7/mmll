@@ -13,7 +13,7 @@
 | P0  | Temel (Foundation) | done | 14/14 | - | - |
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
 | P2  | Organizasyon | done | 15/15 | 2026-11-29 | 2026-11-29 |
-| P3  | Mesajlaşma | in_progress | 6/15 | 2026-11-30 | - |
+| P3  | Mesajlaşma | in_progress | 7/15 | 2026-11-30 | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
 | P5  | Speaking Club | todo | 0/16 | - | - |
 | P6  | Ders Çağrısı | todo | 0/8 | - | - |
@@ -182,7 +182,7 @@
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
 | T-0060 | Supabase Storage bucket yapılandırması (PDF) | done | P0 | 2h | T-0010 |
-| T-0061 | PDF yükleme API (öğretmen) + güvenli URL oluşturma | todo | P0 | 3h | T-0060, T-0028 |
+| T-0061 | PDF yükleme API (öğretmen) + güvenli URL oluşturma | done | P0 | 3h | T-0060, T-0028 |
 | T-0062 | PDF gönderme UI + dosya yönetim ekranı | todo | P1 | 3h | T-0061, T-0058 |
 
 ### E-NOTIF: Bildirim Sistemi

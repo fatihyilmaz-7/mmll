@@ -39,6 +39,7 @@ export type AuditAction =
   | "CONVERSATION_CREATED"
   | "MESSAGE_EDITED"
   | "MESSAGE_DELETED"
+  | "FILE_UPLOADED"
   | "SECURITY_POLICY_CHANGED";
 
 export interface AuditLogEntry {
