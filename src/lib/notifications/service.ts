@@ -3,19 +3,22 @@ import type { ScopeContext } from "@/lib/auth/scope";
 import type { Json } from "@/types/database.types";
 import type { NotificationTypeInput } from "@/lib/notifications/constants";
 import type { NotificationDTO } from "@/lib/notifications/types";
+import { sendPushToUsers, type PushPayload } from "@/lib/notifications/push";
 
 /**
- * Bildirim oluşturur (servis katmanı). Web push teslimatı T-0064'te eklenir.
+ * Bildirim oluşturur (servis katmanı) ve isteğe bağlı web push gönderir.
  */
 export async function createNotifications(params: {
   userIds: string[];
   type: NotificationTypeInput;
   payload?: Json;
   deliveredAt?: string | null;
+  push?: PushPayload;
 }): Promise<number> {
   const userIds = Array.from(new Set(params.userIds)).filter(Boolean);
   if (userIds.length === 0) return 0;
 
+  const insertedAt = new Date().toISOString();
   const admin = createAdminClient() as any;
   const { error } = await admin.from("notifications").insert(
     userIds.map((userId) => ({
@@ -23,12 +26,25 @@ export async function createNotifications(params: {
       type: params.type,
       payload: params.payload ?? {},
       delivered_at: params.deliveredAt ?? null,
+      created_at: insertedAt,
     }))
   );
 
   if (error) {
     console.error("[Notifications] create failed:", error.message);
     return 0;
+  }
+
+  if (params.push) {
+    const deliveredUserIds = await sendPushToUsers(userIds, params.push);
+    if (deliveredUserIds.length > 0) {
+      await admin
+        .from("notifications")
+        .update({ delivered_at: new Date().toISOString() })
+        .in("user_id", deliveredUserIds)
+        .eq("created_at", insertedAt)
+        .is("delivered_at", null);
+    }
   }
 
   return userIds.length;
@@ -69,6 +85,14 @@ export async function notifyNewMessage(params: {
         message_id: params.messageId,
         sender_name: params.senderName,
         preview: params.preview.slice(0, 140),
+      },
+      push: {
+        title: `Yeni mesaj: ${params.senderName}`,
+        body: params.preview.slice(0, 140),
+        data: {
+          conversation_id: params.conversationId,
+          url: `/messages/${params.conversationId}`,
+        },
       },
     });
   } catch (err: unknown) {

@@ -1181,6 +1181,73 @@ paths:
                   message: { type: string }
         '401': { $ref: '#/components/responses/401Unauthorized' }
 
+  /push/vapid-public-key:
+    get:
+      summary: Get VAPID public key for browser subscription
+      description: Returns publicKey=null when push is not configured.
+      tags: [Notifications]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  publicKey: { type: string, nullable: true }
+
+  /push/subscriptions:
+    post:
+      summary: Save web push subscription
+      tags: [Notifications]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string, format: uri }
+                keys:
+                  type: object
+                  required: [p256dh, auth]
+                  properties:
+                    p256dh: { type: string }
+                    auth: { type: string }
+                platform: { type: string, enum: [web, ios, android], default: web }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+        '401': { $ref: '#/components/responses/401Unauthorized' }
+    delete:
+      summary: Remove web push subscription
+      tags: [Notifications]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint: { type: string, format: uri }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+        '401': { $ref: '#/components/responses/401Unauthorized' }
+
   # ==========================================
   # SUPERADMIN ENDPOINTS (§11)
   # ==========================================

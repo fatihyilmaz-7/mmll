@@ -25,6 +25,7 @@ export type NotificationType =
   | "pdf_shared"
   | "class_announcement"
   | "system";
+export type PushPlatform = "web" | "ios" | "android";
 
 export interface Database {
   public: {
@@ -460,6 +461,25 @@ export interface Database {
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["notifications"]["Insert"]>;
+      };
+      push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          keys: Json;
+          platform: PushPlatform;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          keys: Json;
+          platform?: PushPlatform;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["push_subscriptions"]["Insert"]>;
       };
       speaking_rooms: {
         Row: {

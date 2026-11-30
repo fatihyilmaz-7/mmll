@@ -18,3 +18,19 @@ export const markNotificationsReadSchema = z
 
 export type ListNotificationsQuery = z.infer<typeof listNotificationsQuerySchema>;
 export type MarkNotificationsReadInput = z.infer<typeof markNotificationsReadSchema>;
+
+export const pushSubscriptionSchema = z.object({
+  endpoint: z.string().url("Geçerli bir endpoint URL'si giriniz.").max(2048),
+  keys: z.object({
+    p256dh: z.string().min(1, "p256dh anahtarı zorunludur."),
+    auth: z.string().min(1, "auth anahtarı zorunludur."),
+  }),
+  platform: z.enum(["web", "ios", "android"]).default("web"),
+});
+
+export const pushEndpointSchema = z.object({
+  endpoint: z.string().url("Geçerli bir endpoint URL'si giriniz.").max(2048),
+});
+
+export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
+export type PushEndpointInput = z.infer<typeof pushEndpointSchema>;
