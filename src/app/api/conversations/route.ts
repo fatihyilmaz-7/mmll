@@ -6,6 +6,7 @@ import { ConversationNotFoundError } from "@/lib/db/messages";
 import { createConversationSchema } from "@/lib/conversations/validation";
 import { ForbiddenError } from "@/lib/auth/rbac";
 import { recordAuditLog } from "@/lib/audit/logger";
+import { ACTIVITY_EVENT_TYPES, trackActivityEvent } from "@/lib/telemetry/events";
 
 function errorResponse(err: unknown, fallback: string) {
   if (err instanceof ConversationNotFoundError) {
@@ -97,6 +98,14 @@ export async function POST(req: NextRequest) {
       targetType: "CONVERSATION",
       targetId: conversationId,
       metadata: { type: parsed.data.type, ref_id: parsed.data.refId ?? null },
+    });
+
+    await trackActivityEvent({
+      userId: user.id,
+      eventType: ACTIVITY_EVENT_TYPES.CONVERSATION_OPENED,
+      entityType: "CONVERSATION",
+      entityId: conversationId,
+      payload: { type: parsed.data.type },
     });
 
     return NextResponse.json({ id: conversationId, conversationId }, { status: 201 });

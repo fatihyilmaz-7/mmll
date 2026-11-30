@@ -4,6 +4,7 @@ import { getUserProfile } from "@/lib/db/profiles";
 import { listMessages, sendMessage, ConversationNotFoundError } from "@/lib/db/messages";
 import { listMessagesQuerySchema, sendMessageSchema } from "@/lib/conversations/validation";
 import { ForbiddenError } from "@/lib/auth/rbac";
+import { ACTIVITY_EVENT_TYPES, trackActivityEvent } from "@/lib/telemetry/events";
 
 interface RouteParams {
   params: {
@@ -102,6 +103,15 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       params.id,
       parsed.data
     );
+
+    await trackActivityEvent({
+      userId: user.id,
+      eventType: ACTIVITY_EVENT_TYPES.MESSAGE_SENT,
+      entityType: "CONVERSATION",
+      entityId: params.id,
+      payload: { kind: message.kind, message_id: message.id },
+    });
+
     return NextResponse.json({ message }, { status: 201 });
   } catch (err: unknown) {
     return errorResponse(err, "Mesaj gönderilemedi.");
