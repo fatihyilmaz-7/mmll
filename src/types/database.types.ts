@@ -16,6 +16,8 @@ export type ClassStatus = "active" | "archived";
 export type GroupType = "custom" | "class_auto";
 export type GroupMemberRole = "admin" | "member";
 export type ConversationType = "DIRECT" | "GROUP" | "CLASS" | "EVENT";
+export type FileKind = "PDF" | "AVATAR";
+export type AvScanStatus = "pending" | "clean" | "infected";
 
 export interface Database {
   public: {
@@ -405,6 +407,31 @@ export interface Database {
           deleted_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["messages"]["Insert"]>;
+      };
+      files: {
+        Row: {
+          id: string;
+          owner_id: string | null;
+          kind: FileKind;
+          storage_key: string;
+          mime: string;
+          size: number;
+          sha256: string | null;
+          av_scan_status: AvScanStatus;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id?: string | null;
+          kind?: FileKind;
+          storage_key: string;
+          mime: string;
+          size: number;
+          sha256?: string | null;
+          av_scan_status?: AvScanStatus;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["files"]["Insert"]>;
       };
       speaking_rooms: {
         Row: {
