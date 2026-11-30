@@ -5,6 +5,7 @@ import { listMessages, sendMessage, ConversationNotFoundError } from "@/lib/db/m
 import { listMessagesQuerySchema, sendMessageSchema } from "@/lib/conversations/validation";
 import { ForbiddenError } from "@/lib/auth/rbac";
 import { ACTIVITY_EVENT_TYPES, trackActivityEvent } from "@/lib/telemetry/events";
+import { notifyNewMessage } from "@/lib/notifications/service";
 
 interface RouteParams {
   params: {
@@ -110,6 +111,15 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       entityType: "CONVERSATION",
       entityId: params.id,
       payload: { kind: message.kind, message_id: message.id },
+    });
+
+    // Gönderen hariç üyelere uygulama içi bildirim (fail-safe).
+    await notifyNewMessage({
+      conversationId: params.id,
+      senderId: user.id,
+      senderName: profile.display_name,
+      messageId: message.id,
+      preview: message.body || (message.kind === "PDF" ? "PDF paylaşımı" : "Yeni mesaj"),
     });
 
     return NextResponse.json({ message }, { status: 201 });

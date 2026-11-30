@@ -18,6 +18,13 @@ export type GroupMemberRole = "admin" | "member";
 export type ConversationType = "DIRECT" | "GROUP" | "CLASS" | "EVENT";
 export type FileKind = "PDF" | "AVATAR";
 export type AvScanStatus = "pending" | "clean" | "infected";
+export type NotificationType =
+  | "new_message"
+  | "event_reminder"
+  | "lesson_call"
+  | "pdf_shared"
+  | "class_announcement"
+  | "system";
 
 export interface Database {
   public: {
@@ -432,6 +439,27 @@ export interface Database {
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["files"]["Insert"]>;
+      };
+      notifications: {
+        Row: {
+          id: string;
+          user_id: string;
+          type: NotificationType;
+          payload: Json;
+          delivered_at: string | null;
+          read_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          type: NotificationType;
+          payload?: Json;
+          delivered_at?: string | null;
+          read_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["notifications"]["Insert"]>;
       };
       speaking_rooms: {
         Row: {

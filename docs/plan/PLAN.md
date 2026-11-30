@@ -13,9 +13,9 @@
 | P0  | Temel (Foundation) | done | 14/14 | - | - |
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
 | P2  | Organizasyon | done | 15/15 | 2026-11-29 | 2026-11-29 |
-| P3  | Mesajlaşma | in_progress | 7/15 | 2026-11-30 | - |
+| P3  | Mesajlaşma | in_progress | 8/15 | 2026-11-30 | - |
 | P4  | Event Sistemi | todo | 0/12 | - | - |
-| P5  | Speaking Club | todo | 0/16 | - | - |
+| P5  | Speaking Club | todo | 0/15 | - | - |
 | P6  | Ders Çağrısı | todo | 0/8 | - | - |
 | P7  | Game Space | todo | 0/18 | - | - |
 | P8  | Telemetri & Analitik | todo | 0/16 | - | - |
@@ -189,7 +189,7 @@
 
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
-| T-0063 | Bildirim tablosu + oluşturma servisi | todo | P0 | 3h | T-0027 |
+| T-0063 | Bildirim tablosu + oluşturma servisi | done | P0 | 3h | T-0027 |
 | T-0064 | Web Push (VAPID) entegrasyonu + service worker | todo | P0 | 3h | T-0063 |
 | T-0065 | Bildirim tercih yönetimi (kullanıcı bazlı) | todo | P1 | 2h | T-0063 |
 | T-0066 | Bildirim UI (çan ikonu, dropdown, okundu işareti) | todo | P1 | 3h | T-0063, T-0006 |
