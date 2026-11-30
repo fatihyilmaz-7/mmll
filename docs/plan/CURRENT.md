@@ -1,60 +1,48 @@
 # CURRENT — Aktif Çalışma Notu
 
-**Oturum:** S-0003
-**Tarih:** 2026-11-29
-**Aktif Faz:** P3 (Mesajlaşma / Messaging)
-**Tamamlanan Fazlar:**
-- P0: Temel (14/14 görev)
-- P1: Kimlik & Güvenlik (23/23 görev)
-- P2: Organizasyon (15/15 görev)
-**Tamamlanan Görev Sayısı:** 52 / 156
-**Sıradaki Görev:** T-0054 (Konuşma `conversations` tablosu + tipler)
+**Oturum:** S-0004
+**Tarih:** 2026-11-30
+**Aktif Faz:** P3 (Mesajlaşma / Messaging) — 7/15 görev
+**Tamamlanan Fazlar:** P0 (14/14), P1 (23/23), P2 (15/15)
+**Tamamlanan Görev Sayısı:** 59 / 156
+**Sıradaki Görev Adayları:** T-0058 (mesajlaşma UI), T-0062 (PDF UI), T-0063 (bildirim tablosu)
 
 ---
 
-## 1. P2 (Organizasyon) Kapanış Özeti
+## 1. P3'te Bu Oturumda Tamamlananlar
 
-### E-CLASS
-- `T-0038`: `classes` tablosu hardening — CEFR/durum/isim kısıtları, indeksler, `updated_at` trigger'ı, recursion-safe RLS, `invitations.class_id` FK (`20261129_012`)
-- `T-0039`: Sınıf CRUD API — kapsam duyarlı liste/detay/oluştur/güncelle/sil, Zod, audit (`CLASS_*`)
-- `T-0040`: `class_teachers` / `class_students` RLS + üyelik API'si (öğrenci soft leave, öğretmen atama yalnızca SUPER_ADMIN)
-- `T-0041`: Öğretmen sınıf UI — `/teacher/classes`, `/teacher/classes/[id]`
+| Görev | İçerik |
+|---|---|
+| T-0054 | `conversations` + `conversation_members`, tekil `(type, ref_id)` kanal, RLS (`20261130_017`) |
+| T-0055 | `messages` tablosu, soft delete, üye bazlı RLS, `last_read_message_id` FK (`20261130_018`) |
+| T-0056 | Mesaj CRUD API + konuşma servisleri (DM/kanal, imleçli listeleme, okuma imi) |
+| T-0042 | Sınıf konuşma kanalı API (`/api/classes/[id]/conversation`, idempotent + üye senkronu) |
+| T-0057 | Realtime publication + `useConversationMessages` hook'u, `MESSAGE_SENT`/`CONVERSATION_OPENED` telemetrisi |
+| T-0060 | Private `documents` bucket + `files` tablosu + `messages.file_id` FK |
+| T-0061 | PDF yükleme API + 60 sn imzalı indirme URL'si (yetki + av_scan kontrolü) |
 
-### E-GROUP
-- `T-0043`: `groups` tablosu hardening + RLS + `invitations.group_id` FK (`20261129_014`)
-- `T-0044`: Grup CRUD + üyelik API'si (soft leave)
-- `T-0045`: `group_members` RLS + `role_in_group`, `docs/PERMISSIONS.md` §6 scope matrisi
-- `T-0046`: Grup UI — `/teacher/groups`, `/teacher/groups/[id]`
-
-### E-PERM
-- `T-0047`: 15 anahtarlı tam izin matrisi + Junior/Standard/Lead şablonları (`20261129_016`), `src/lib/permissions/types.ts`
-- `T-0048`: Atama/kontrol API'si (`/api/admin/permission-profiles`, `/api/admin/teachers/[id]/permissions`, `/api/me/permissions`), gruplarda `can_create_groups` + `max_group_size` zorunluluğu
-- `T-0049`: İzin profili UI — `/admin/permissions` (şablon atama + özel matris editörü)
-
-### E-ADMIN-USER
-- `T-0050`: `GET /api/admin/users` (rol/durum/arama/sayfalama)
-- `T-0051`: `/admin/users` tablo UI'sı (çoklu seçim + toplu işlemler)
-- `T-0052`: `POST /api/admin/users/bulk` (rol ata/kaldır, askıya al/aktifleştir)
-
-### Kapanış
-- `T-0053`: `scripts/verify-rls.mjs` (50 kontrol, 0 hata) + `npm run verify:rls`, `docs/ORGANIZATION_VERIFICATION.md`, tam build/lint/typecheck/plan-lint
-
-## 2. Plan Onarımları
-- **B-006 (🟢):** `T-0042` (sınıf konuşma kanalı) mesajlaşma tablolarına bağımlı olduğu için **P3 / E-CHAT** kapsamına taşındı; bağımlılıkları `T-0040, T-0054, T-0055`.
-- PLAN panosu P1/P2 sayaçları gerçek durumla hizalandı.
+## 2. Kullanılabilir Yeni Uçlar
+- `GET/POST /api/conversations`, `GET /api/conversations/[id]`
+- `GET/POST /api/conversations/[id]/messages`, `POST /api/conversations/[id]/read`
+- `PATCH/DELETE /api/messages/[id]`
+- `GET/POST /api/classes/[id]/conversation`
+- `GET/POST /api/files`, `GET /api/files/[id]/url`
 
 ## 3. Kalite Durumu
-- `npm run plan:lint`: ✅ temiz
-- `npm run typecheck`: ✅ 0 hata
-- `npm run lint`: ✅ 0 uyarı
-- `npm run build`: ✅ production build (yeni route'lar dahil)
-- `npm run verify:rls`: ✅ 50/50 kontrol
+- `plan:lint` ✅ · `typecheck` ✅ · `lint` ✅ · `build` ✅ · `verify:rls` ✅ (59/59)
 
-## 4. Sıradaki Adım (P3: Mesajlaşma)
-1. `T-0054`: `conversations` + `conversation_members` tabloları, tipler (DIRECT/GROUP/CLASS/EVENT)
-2. `T-0055`: `messages` tablosu + RLS
-3. `T-0056`: Mesaj CRUD API
-4. Ardından `T-0042` (sınıf konuşma kanalı) bu temel üzerinde ele alınabilir.
+## 4. Önemli Notlar
+- **Paralel UI çalışması:** Bu oturum sırasında dizinde benden bağımsız değişiklikler oluştu
+  (`src/app/page.tsx`, `src/components/layout/*`, `src/lib/i18n.ts`, `src/messages/*.json`,
+  `src/components/chat/incoming-call-modal.tsx`, `package.json`). Çakışmamak için bu
+  dosyalara **dokunulmadı**; P3'te yalnızca backend + yeni modüller geliştirildi.
+  T-0058/T-0062/T-0066 gibi UI görevlerine başlamadan önce bu çalışmanın sahibiyle hizalanmak gerekir.
+- **`MMLL-2-BASIC/`**: Kök dizine eklenmiş ayrı bir git reposu (bu oturumda oluşturulmadı).
+  Commit'lere dahil edilmiyor; `git add -A` yerine hedefli stage kullanılıyor.
+- RLS/migration doğrulaması Docker/Postgres olmadığı için statik (`verify:rls`).
 
-## 5. Açık Engeller
-- B-001 (ses kaydı hukuki), B-002 (marka/logo), B-003 (kayıt modeli onayı), B-004 (minör politikası), B-005 (native bütçe) — kullanıcı kararı bekliyor.
+## 5. Sıradaki Adım
+1. UI hizalanması sonrası `T-0058` (mesajlaşma ekranı; `useConversationMessages` hook'u hazır)
+2. `T-0062` (PDF gönderme UI + dosya yönetimi; `/api/files` hazır)
+3. `T-0063` (bildirim tablosu + oluşturma servisi) — backend, hemen alınabilir
+4. Sınıf detayına "Sınıf Kanalı" butonu (`/api/classes/[id]/conversation` hazır)

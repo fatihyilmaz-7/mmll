@@ -1,47 +1,44 @@
-# HANDOFF — P2 Tamamlandı → P3 (Mesajlaşma) Başlangıcı
+# HANDOFF — P3 Mesajlaşma: Backend Tamam, UI Sırası
 
-**Tarih:** 2026-11-29
-**Tamamlanan Fazlar:** P0 (Temel), P1 (Kimlik & Güvenlik), P2 (Organizasyon)
-**Aktif Faz:** P3 (Mesajlaşma)
-**Sıradaki Görev:** T-0054 (`conversations` + `conversation_members` tabloları)
+**Tarih:** 2026-11-30
+**Tamamlanan Fazlar:** P0, P1, P2
+**Aktif Faz:** P3 (Mesajlaşma) — 7/15 görev
+**Toplam:** 59/156 görev tamamlandı
+**Sıradaki Görevler:** T-0058 (mesajlaşma UI), T-0062 (PDF UI), T-0063 (bildirim tablosu)
 
 ---
 
-## 1. Son Durum (Özet)
-1. **P2 Organizasyon %100 tamamlandı (15/15):** sınıf, grup, izin profili ve SuperAdmin kullanıcı yönetimi uçtan uca (DB → API → UI).
-2. Toplam 52/156 görev tamamlandı; `STATE.completed_tasks` güncel.
-3. `T-0042` B-006 kararıyla **P3 / E-CHAT** kapsamına taşındı (bağımlılık: T-0054/T-0055).
-4. Tüm kalite kapıları yeşil: `plan:lint`, `typecheck`, `lint`, `build`, `verify:rls` (50/50).
-5. Tamamlanan görev markdown dosyaları proje kuralı gereği silindi; detaylar `CURRENT.md`, `SESSION_LOG.md` ve `docs/ORGANIZATION_VERIFICATION.md` içinde.
+## 1. Son Durum
+1. P2 tamamen kapandı (15/15). P3'te mesajlaşma **backend'i uçtan uca hazır**: şema, RLS, CRUD API, realtime, PDF depolama ve imzalı URL.
+2. Kalite kapıları yeşil: `plan:lint`, `typecheck`, `lint`, `build`, `verify:rls` (59/59).
+3. `T-0042` (sınıf konuşma kanalı) P3'e taşınarak tamamlandı; P2 kapanışı bundan bağımsız.
 
-## 2. P2 ile Eklenen Altyapı
-- **Migration'lar:** `20261129_012` (classes), `_013` (class relations), `_014` (groups), `_015` (group scope), `_016` (permission profiles).
-- **RLS yardımcıları:** `is_class_owner`, `is_class_teacher`, `is_class_student`, `is_group_owner`, `is_group_member` (tümü SECURITY DEFINER, recursion yok).
-- **Servisler:** `src/lib/db/{classes,class-members,groups,group-members,users}.ts`, `src/lib/permissions/{types,service,validation}.ts`, `src/lib/users/bulk.ts`.
-- **API:** classes + members, groups + members, permission profiles, admin users + bulk, `/api/me/permissions`.
-- **UI:** `/teacher/classes`, `/teacher/classes/[id]`, `/teacher/groups`, `/teacher/groups/[id]`, `/admin/users`, `/admin/permissions`.
-- **Denetim:** `audit_logs` eylemleri `CLASS_*`, `GROUP_*`, `PERMISSION_PROFILE_*`, `USER_SUSPENDED/ACTIVATED`.
-
-## 3. Sıradaki Faz (P3: Mesajlaşma)
-- `T-0054`: `conversations` + `conversation_members` (DIRECT/GROUP/CLASS/EVENT) — bağımlılık T-0040 ✅
-- `T-0055`: `messages` tablosu + RLS
-- `T-0056`: Mesaj CRUD API
-- `T-0057`: Supabase Realtime
-- `T-0058/T-0059`: Mesajlaşma UI
-- `T-0042`: sınıf konuşma kanalı (T-0054/T-0055 sonrası)
-
-ERD referansı: `docs/ERD.md` `conversations`, `conversation_members`, `messages`, `files`, `message_reports`.
-
-## 4. Kalite Durumu
-| Kontrol | Sonuç |
+## 2. P3 Migration'ları
+| Dosya | İçerik |
 |---|---|
-| `npm run plan:lint` | ✅ temiz |
-| `npm run typecheck` | ✅ 0 hata |
-| `npm run lint` | ✅ 0 uyarı |
-| `npm run build` | ✅ derlendi |
-| `npm run verify:rls` | ✅ 50 kontrol, 0 hata |
+| `20261130_017_conversations.sql` | conversations + conversation_members + RLS |
+| `20261130_018_messages.sql` | messages + soft delete + RLS |
+| `20261130_019_realtime_messaging.sql` | realtime publication (messages, conversation_members) |
+| `20261130_020_storage_pdf.sql` | documents bucket + files + messages.file_id FK |
 
-## 5. Notlar / Riskler
-- Bu ortamda Docker/Postgres yok; migration'lar **statik** doğrulandı. Yerel stack açıldığında `supabase/migrations` altındaki 16 dosya sırayla uygulanmalı ve RLS davranışı canlı test edilmeli.
-- Birim test altyapısı (Vitest/Jest) yok; eklenirse P3 servisleri için test yazılmalı.
-- Kullanıcı kararı bekleyen engeller: B-001, B-002, B-003, B-004, B-005.
+## 3. Hazır Modüller
+- `src/lib/db/{conversations,messages,files}.ts`
+- `src/lib/conversations/{constants,types,validation}.ts`, `src/lib/messages/types.ts`
+- `src/lib/realtime/use-conversation-messages.ts` — mesajlaşma ekranının hook'u
+- `src/lib/files/*` — PDF sabitleri ve DTO'lar
+
+## 4. Sıradaki İşler
+1. **T-0058 (UI):** `/messages` liste + `/messages/[id]` ekranı; hook ve uçlar hazır. Sınıf detayına "Sınıf Kanalı" butonu (`/api/classes/[id]/conversation` → `/messages/[id]`).
+2. **T-0062 (UI):** PDF yükleme/gönderme + dosya listesi (`/api/files` hazır).
+3. **T-0063 (backend):** bildirim tablosu + oluşturma servisi — hemen alınabilir.
+
+## 5. Dikkat / Blokaj Notları
+- **Paralel UI değişiklikleri:** `page.tsx`, `layout/*`, `i18n.ts`, `messages/*.json`, `components/chat/` bu oturumda başka bir çalışma tarafından değiştirildi. UI görevlerine başlamadan önce sahibiyle hizalan.
+- **`MMLL-2-BASIC/`** ayrı bir git reposu; commit'lere katma, hedefli `git add` kullan.
+- Docker/Postgres yok → migration'lar statik doğrulandı; yerel stack'te canlı RLS testleri tekrarlanmalı.
+- Birim test altyapısı (Vitest/Jest) hâlâ yok.
+
+## 6. Kalite Komutları
+```bash
+npm run plan:lint && npm run typecheck && npm run lint && npm run verify:rls && npm run build
+```

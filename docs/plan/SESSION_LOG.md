@@ -78,3 +78,34 @@
 ### Sıradaki Adım
 
 `T-0054`: `conversations` + `conversation_members` tabloları ve tipleri (DIRECT/GROUP/CLASS/EVENT), ardından `T-0055` messages + RLS. `T-0042` bu temel üzerinde ele alınacak.
+
+---
+
+## S-0004 — 2026-11-30
+
+**Aktif Faz:** P3 (Mesajlaşma)
+**Önceki Durum:** P2 kapanmıştı (52/156).
+
+### Bu Oturumda Yapılanlar
+
+- **T-0054** (`a0ea870`): conversations + conversation_members, tekil kanal, RLS.
+- **T-0055** (`0c5e818`): messages tablosu, soft delete, üye bazlı RLS.
+- **T-0056** (`febac9f`): Mesaj CRUD API + konuşma servisleri (DM/kanal, imleç, okuma imi).
+- **T-0042** (`9e1146c`): Sınıf konuşma kanalı API (idempotent CLASS kanalı + üye senkronu).
+- **T-0057** (`eb266ec`): Realtime publication + `useConversationMessages` hook'u + telemetri.
+- **T-0060** (`3d40c5f`): documents bucket + files tablosu + messages.file_id FK.
+- **T-0061** (`13aa447`): PDF yükleme API + imzalı indirme URL'si.
+
+### Dikkat Çekenler
+
+- Oturum sırasında dizinde paralel UI değişiklikleri oluştu (`page.tsx`, `layout/*`, `i18n`, `components/chat/`). Çakışmamak için bu dosyalara dokunulmadı; UI görevleri (T-0058/T-0062) için hizalanma gerekli.
+- `MMLL-2-BASIC/` adlı ayrı git reposu köke eklendi; commit'lere dahil edilmedi, hedefli `git add` kullanıldı.
+
+### Son Durum
+
+- `current_phase`: **P3** · `last_completed_task`: **T-0061** · **59/156 görev**
+- `plan:lint` ✅ · `typecheck` ✅ · `lint` ✅ · `build` ✅ · `verify:rls` ✅ (59/59)
+
+### Sıradaki Adım
+
+`T-0058` mesajlaşma UI (hook hazır), `T-0062` PDF UI, `T-0063` bildirim tablosu (backend, hemen alınabilir).
