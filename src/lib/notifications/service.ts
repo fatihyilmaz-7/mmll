@@ -4,6 +4,7 @@ import type { Json } from "@/types/database.types";
 import type { NotificationTypeInput } from "@/lib/notifications/constants";
 import type { NotificationDTO } from "@/lib/notifications/types";
 import { sendPushToUsers, type PushPayload } from "@/lib/notifications/push";
+import { allowsNotification, getPreferencesForUsers } from "@/lib/notifications/preferences";
 
 /**
  * Bildirim oluşturur (servis katmanı) ve isteğe bağlı web push gönderir.
@@ -20,23 +21,35 @@ export async function createNotifications(params: {
 
   const insertedAt = new Date().toISOString();
   const admin = createAdminClient() as any;
-  const { error } = await admin.from("notifications").insert(
-    userIds.map((userId) => ({
-      user_id: userId,
-      type: params.type,
-      payload: params.payload ?? {},
-      delivered_at: params.deliveredAt ?? null,
-      created_at: insertedAt,
-    }))
+
+  // Kullanıcı tercihleri: kanal + tip bazlı alıcı filtreleme (T-0065).
+  const preferences = await getPreferencesForUsers(userIds);
+  const inAppUserIds = userIds.filter((userId) =>
+    allowsNotification(preferences.get(userId), params.type, "in_app")
   );
 
-  if (error) {
-    console.error("[Notifications] create failed:", error.message);
-    return 0;
+  if (inAppUserIds.length > 0) {
+    const { error } = await admin.from("notifications").insert(
+      inAppUserIds.map((userId) => ({
+        user_id: userId,
+        type: params.type,
+        payload: params.payload ?? {},
+        delivered_at: params.deliveredAt ?? null,
+        created_at: insertedAt,
+      }))
+    );
+
+    if (error) {
+      console.error("[Notifications] create failed:", error.message);
+      return 0;
+    }
   }
 
   if (params.push) {
-    const deliveredUserIds = await sendPushToUsers(userIds, params.push);
+    const pushUserIds = userIds.filter((userId) =>
+      allowsNotification(preferences.get(userId), params.type, "push")
+    );
+    const deliveredUserIds = await sendPushToUsers(pushUserIds, params.push);
     if (deliveredUserIds.length > 0) {
       await admin
         .from("notifications")
@@ -47,7 +60,7 @@ export async function createNotifications(params: {
     }
   }
 
-  return userIds.length;
+  return inAppUserIds.length;
 }
 
 /**

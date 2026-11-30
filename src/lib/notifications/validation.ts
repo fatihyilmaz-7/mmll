@@ -34,3 +34,22 @@ export const pushEndpointSchema = z.object({
 
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 export type PushEndpointInput = z.infer<typeof pushEndpointSchema>;
+
+export const updateNotificationPreferencesSchema = z.object({
+  in_app: z.boolean().optional(),
+  push: z.boolean().optional(),
+  email: z.boolean().optional(),
+  types: z
+    .record(
+      z.object({
+        in_app: z.boolean().optional(),
+        push: z.boolean().optional(),
+        email: z.boolean().optional(),
+      })
+    )
+    .optional(),
+});
+
+export type UpdateNotificationPreferencesInput = z.infer<
+  typeof updateNotificationPreferencesSchema
+>;

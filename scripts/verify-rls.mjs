@@ -52,6 +52,7 @@ const REQUIRED_RLS_TABLES = [
   "files",
   "notifications",
   "push_subscriptions",
+  "notification_preferences",
 ];
 
 const REQUIRED_HELPERS = [

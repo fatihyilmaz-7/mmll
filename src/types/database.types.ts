@@ -481,6 +481,19 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["push_subscriptions"]["Insert"]>;
       };
+      notification_preferences: {
+        Row: {
+          user_id: string;
+          preferences: Json;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          preferences?: Json;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["notification_preferences"]["Insert"]>;
+      };
       speaking_rooms: {
         Row: {
           id: string;
