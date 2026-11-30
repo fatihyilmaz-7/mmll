@@ -492,6 +492,200 @@ paths:
         '404': { $ref: '#/components/responses/404NotFound' }
 
   # ==========================================
+  # CONVERSATIONS & MESSAGES (§5.5)
+  # ==========================================
+  /conversations:
+    get:
+      summary: List my conversations
+      description: Includes title, member count, last message and unread count.
+      tags: [Conversations]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conversations:
+                    type: array
+                    items: { $ref: '#/components/schemas/ConversationSummary' }
+        '401': { $ref: '#/components/responses/401Unauthorized' }
+    post:
+      summary: Create conversation (idempotent)
+      description: >
+        DIRECT requires exactly one memberIds entry; GROUP/CLASS/EVENT require refId and
+        teacher/admin rights. Existing channels are reused and ref members re-synced.
+      tags: [Conversations]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [DIRECT, GROUP, CLASS, EVENT] }
+                refId: { type: string, format: uuid }
+                memberIds:
+                  type: array
+                  maxItems: 50
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  conversationId: { type: string, format: uuid }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
+  /conversations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Get conversation detail with members
+      tags: [Conversations]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conversation: { $ref: '#/components/schemas/ConversationDetail' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+
+  /conversations/{id}/messages:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: List messages (cursor paginated, chronological)
+      tags: [Messages]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: before
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessagePage' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+    post:
+      summary: Send message
+      tags: [Messages]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+                kind: { type: string, enum: [TEXT, PDF], default: TEXT }
+                fileId: { type: string, format: uuid }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { $ref: '#/components/schemas/Message' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
+  /conversations/{id}/read:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      summary: Mark conversation as read up to a message
+      tags: [Conversations]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageId]
+              properties:
+                messageId: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
+  /messages/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      summary: Edit own text message
+      tags: [Messages]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { $ref: '#/components/schemas/Message' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+    delete:
+      summary: Soft delete own message
+      tags: [Messages]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { $ref: '#/components/schemas/Message' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+
+  # ==========================================
   # EVENTS (§6.3)
   # ==========================================
   /events:
@@ -820,75 +1014,6 @@ paths:
         '403': { $ref: '#/components/responses/403Forbidden' }
 
   # ==========================================
-  # CONVERSATIONS & CHAT (§9.6)
-  # ==========================================
-  /conversations:
-    get:
-      summary: List user conversations
-      tags: [Chat]
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Conversation' }
-
-  /conversations/{id}/messages:
-    get:
-      summary: Get messages in conversation (Cursor pagination)
-      tags: [Chat]
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-        - name: cursor
-          in: query
-          schema: { type: string }
-        - name: limit
-          in: query
-          schema: { type: integer, default: 30 }
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/Message' }
-                  nextCursor: { type: string }
-    post:
-      summary: Post message
-      tags: [Chat]
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [kind, body]
-              properties:
-                kind: { type: string, enum: [TEXT, PDF, CALL_INVITE] }
-                body: { type: string, maxLength: 1000 }
-                fileId: { type: string, format: uuid }
-      responses:
-        '201':
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Message' }
-
-  # ==========================================
   # FILES & UPLOAD (§4.2)
   # ==========================================
   /files:
@@ -1214,6 +1339,65 @@ components:
         profileName: { type: string, nullable: true }
         isTemplate: { type: boolean }
         permissions: { $ref: '#/components/schemas/TeacherPermissions' }
+    ConversationSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [DIRECT, GROUP, CLASS, EVENT] }
+        ref_id: { type: string, format: uuid, nullable: true }
+        title: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        member_count: { type: integer }
+        unread_count: { type: integer }
+        last_message: { $ref: '#/components/schemas/LastMessage' }
+    LastMessage:
+      type: object
+      nullable: true
+      properties:
+        id: { type: string, format: uuid }
+        sender_id: { type: string }
+        kind: { type: string, enum: [TEXT, PDF, SYSTEM, CALL_INVITE] }
+        body: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    ConversationDetail:
+      allOf:
+        - $ref: '#/components/schemas/ConversationSummary'
+        - type: object
+          properties:
+            members:
+              type: array
+              items:
+                type: object
+                properties:
+                  user_id: { type: string, format: uuid }
+                  display_name: { type: string }
+                  avatar_url: { type: string, nullable: true }
+                  last_read_message_id: { type: string, format: uuid, nullable: true }
+                  muted_until: { type: string, format: date-time, nullable: true }
+                  joined_at: { type: string, format: date-time }
+    Message:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        sender_id: { type: string, format: uuid, nullable: true }
+        sender_name: { type: string, nullable: true }
+        kind: { type: string, enum: [TEXT, PDF, SYSTEM, CALL_INVITE] }
+        body: { type: string, nullable: true, description: 'Null when soft-deleted' }
+        file_id: { type: string, format: uuid, nullable: true }
+        call_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        edited_at: { type: string, format: date-time, nullable: true }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    MessagePage:
+      type: object
+      properties:
+        messages:
+          type: array
+          items: { $ref: '#/components/schemas/Message' }
+        next_cursor: { type: string, format: date-time, nullable: true }
+        has_more: { type: boolean }
     Event:
       type: object
       properties:
@@ -1287,14 +1471,6 @@ components:
         type: { type: string }
         lastMessage: { type: string }
         unreadCount: { type: integer }
-    Message:
-      type: object
-      properties:
-        id: { type: string, format: uuid }
-        senderId: { type: string, format: uuid }
-        kind: { type: string }
-        body: { type: string }
-        createdAt: { type: string, format: date-time }
     File:
       type: object
       properties:
