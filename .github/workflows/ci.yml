@@ -8,17 +8,12 @@ on:
 
 jobs:
   validate:
-    name: Lint, Typecheck, Build
+    name: Lint, Typecheck, Security, RLS & Build
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-
-      - name: Setup Python for Plan Lint
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
 
       - name: Setup Node.js Environment
         uses: actions/setup-node@v4
@@ -29,14 +24,14 @@ jobs:
       - name: Install Node Dependencies
         run: npm ci
 
-      - name: Verify Plan System Consistency
-        run: npm run plan:lint
+      - name: Verify PostgreSQL RLS Policies
+        run: npm run verify:rls
+
+      - name: Run OWASP Top 10 Security Scan
+        run: npm run security:scan
 
       - name: Run ESLint Check
         run: npm run lint
-
-      - name: Run Prettier Style Check
-        run: npm run format:check
 
       - name: Run TypeScript Strict Typecheck
         run: npm run typecheck

@@ -44,6 +44,9 @@ export type AuditAction =
   | "EVENT_UPDATED"
   | "EVENT_STATUS_CHANGED"
   | "EVENT_DELETED"
+  | "ASSIGNMENT_CREATED"
+  | "ASSIGNMENT_UPDATED"
+  | "ASSIGNMENT_DELETED"
   | "SECURITY_POLICY_CHANGED";
 
 export interface AuditLogEntry {

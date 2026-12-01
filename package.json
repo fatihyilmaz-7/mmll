@@ -9,11 +9,9 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "plan:lint": "python3 scripts/plan-lint.py",
-    "plan:next": "python3 scripts/plan-lint.py --next",
-    "plan:status": "python3 scripts/plan-lint.py --status",
     "verify:rls": "node scripts/verify-rls.mjs",
     "verify:env": "node scripts/check-env.mjs",
+    "security:scan": "node scripts/security-scan.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

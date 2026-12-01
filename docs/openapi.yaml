@@ -935,6 +935,103 @@ paths:
                 properties:
                   message: { type: string }
 
+  /events/{id}/assignments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: List event assignments
+      tags: [Assignments]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  assignments:
+                    type: array
+                    items: { $ref: '#/components/schemas/Assignment' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+    post:
+      summary: Create assignment with optional PDF
+      description: >
+        Owner teacher or SuperAdmin. dueAt must be in the future when provided.
+        Attached PDF must be owned by the actor and pass the AV status check.
+        Audience members are notified (pdf_shared / class_announcement).
+      tags: [Assignments]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 200 }
+                description: { type: string, maxLength: 4000, nullable: true }
+                dueAt: { type: string, format: date-time, nullable: true }
+                pdfFileId: { type: string, format: uuid, nullable: true }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  assignment: { $ref: '#/components/schemas/Assignment' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
+  /assignments/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      summary: Update assignment
+      tags: [Assignments]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, minLength: 3, maxLength: 200 }
+                description: { type: string, maxLength: 4000, nullable: true }
+                dueAt: { type: string, format: date-time, nullable: true }
+                pdfFileId: { type: string, format: uuid, nullable: true }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  assignment: { $ref: '#/components/schemas/Assignment' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+    delete:
+      summary: Delete assignment
+      tags: [Assignments]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+
   # ==========================================
   # LESSON CALLS (§7)
   # ==========================================
@@ -1847,6 +1944,25 @@ components:
         id: { type: string, format: uuid }
         audience_type: { type: string, enum: [USER, GROUP, CLASS, ALL] }
         audience_id: { type: string, format: uuid, nullable: true }
+    Assignment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        pdf_file_id: { type: string, format: uuid, nullable: true }
+        due_at: { type: string, format: date-time, nullable: true }
+        created_by: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        due_state: { type: string, enum: [no_due_date, upcoming, due_soon, overdue] }
+        pdf:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            file_name: { type: string }
+            size: { type: integer }
     UpdateEventInput:
       type: object
       properties:

@@ -34,6 +34,12 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
+  // 0. Demo mode: render the UI skeleton without a Supabase session.
+  //    Only for local preview / storybook — check-env.mjs blocks it in production.
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    return response;
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "http://localhost:54321";
   const supabaseAnonKey =
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy";

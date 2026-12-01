@@ -1,4 +1,5 @@
 import { Locale, defaultLocale } from "@/i18n/config";
+import { useLocale } from "@/lib/locale-context";
 import trMessages from "@/messages/tr.json";
 import enMessages from "@/messages/en.json";
 
@@ -42,10 +43,13 @@ export function getTranslation(
   return result;
 }
 
-export function useI18n(locale: Locale = defaultLocale) {
+export function useI18n(localeOverride?: Locale) {
+  const { locale } = useLocale();
+  const activeLocale = localeOverride ?? locale;
+
   return {
     t: (path: string, params?: Record<string, string | number>) =>
-      getTranslation(locale, path, params),
-    locale,
+      getTranslation(activeLocale, path, params),
+    locale: activeLocale,
   };
 }
