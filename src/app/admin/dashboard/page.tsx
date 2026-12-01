@@ -1,7 +1,19 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  Check,
+  Loader2,
+  RefreshCw,
+  Save,
+  Search,
+  Shield,
+  Sliders,
+  Users,
+} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -14,239 +26,737 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  Activity,
-  AlertTriangle,
-  ArrowUpRight,
-  BookOpen,
-  Gamepad2,
-  Mic,
-  ShieldCheck,
-  Users,
-} from "lucide-react";
-import { Avatar, Badge, Button, Card } from "@/components/ui";
-import { useI18n } from "@/lib/i18n";
-import { usePlatformStore } from "@/stores/platform-store";
+import { Badge, Button, Card, CardContent, Modal, useToast } from "@/components/ui";
+import { usePlatform, type PlatformRole } from "@/lib/platform/platform-context";
+import { cn } from "@/lib/utils";
 
-const ROLE_COLORS = ["#4F46E5", "#22C55E", "#F59E0B"];
+interface AdminUserRow {
+  id: string;
+  email: string;
+  name: string;
+  roles: PlatformRole[];
+  avatarUrl: string | null;
+  targetLevel: string;
+  streakDays: number;
+  status: string;
+  isOnline: boolean;
+  activeSessions: number;
+  lastSeenAt: string;
+  createdAt: string;
+}
+
+interface AdminLogRow {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_role: string;
+  event_type: string;
+  details: string;
+  created_at: string;
+}
+
+interface AdminGameRow {
+  id: string;
+  user_name: string;
+  game_title: string;
+  topic: string;
+  score: number;
+  total_questions: number;
+  accuracy_pct: number;
+  duration_seconds: number;
+  summary_text: string;
+  created_at: string;
+}
+
+interface TeacherPermRow {
+  teacherId: string;
+  teacherName: string;
+  teacherEmail: string;
+  profileName: string;
+  canViewGameMetrics: boolean;
+  canViewSpeakingStats: boolean;
+  canViewErrorDetails: boolean;
+  canSendPdf: boolean;
+  canStartLessonCall: boolean;
+  maxStudentsVisible: number;
+  metricsWindowDays: number;
+}
+
+interface SpamReportRow {
+  id: string;
+  room_title: string;
+  reporter_name: string;
+  target_name: string;
+  reason: string;
+  created_at: string;
+}
+
+interface AdminPayload {
+  kpis: {
+    totalUsers: number;
+    onlineUsers: number;
+    totalStudents: number;
+    totalTeachers: number;
+    totalGameSessions: number;
+    avgAccuracy: number;
+    totalSpamReports: number;
+    totalLogs: number;
+  };
+  users: AdminUserRow[];
+  logs: AdminLogRow[];
+  gameResults: AdminGameRow[];
+  teacherPermissions: TeacherPermRow[];
+  spamReports: SpamReportRow[];
+}
+
+const PIE_COLORS = ["#2563eb", "#7c3aed", "#dc2626"];
 
 export default function AdminDashboardPage() {
-  const { t } = useI18n();
-  const currentUser = usePlatformStore((state) => state.currentUser);
-  const users = usePlatformStore((state) => state.users);
-  const rooms = usePlatformStore((state) => state.speakingRooms);
-  const events = usePlatformStore((state) => state.events);
-  const results = usePlatformStore((state) => state.gameResults);
-  const logs = usePlatformStore((state) => state.activityLogs);
+  const { addToast } = useToast();
+  const { isSuperAdmin, loading: ctxLoading } = usePlatform();
 
-  const [mounted, setMounted] = React.useState(false);
-  React.useEffect(() => setMounted(true), []);
+  const [payload, setPayload] = React.useState<AdminPayload | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
 
-  if (currentUser.role !== "SUPER_ADMIN") {
+  const [userSearch, setUserSearch] = React.useState("");
+  const [logSearch, setLogSearch] = React.useState("");
+  const [inspectUser, setInspectUser] = React.useState<AdminUserRow | null>(null);
+  const [permDrafts, setPermDrafts] = React.useState<Record<string, TeacherPermRow>>({});
+  const [savingTeacherId, setSavingTeacherId] = React.useState<string | null>(null);
+  const [updatingRoleUserId, setUpdatingRoleUserId] = React.useState<string | null>(null);
+
+  const fetchAdmin = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/platform/admin", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Yönetim verileri alınamadı.");
+        return;
+      }
+      setError(null);
+      setPayload(json as AdminPayload);
+      const nextDrafts: Record<string, TeacherPermRow> = {};
+      for (const tp of (json as AdminPayload).teacherPermissions) {
+        nextDrafts[tp.teacherId] = { ...tp };
+      }
+      setPermDrafts(nextDrafts);
+    } catch {
+      setError("Sunucu bağlantısı kurulamadı.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!ctxLoading && isSuperAdmin) {
+      void fetchAdmin();
+    } else if (!ctxLoading) {
+      setLoading(false);
+    }
+  }, [ctxLoading, isSuperAdmin, fetchAdmin]);
+
+  const handleToggleRole = async (target: AdminUserRow, role: PlatformRole) => {
+    const exists = target.roles.includes(role);
+    const nextRoles = exists
+      ? target.roles.filter((r) => r !== role)
+      : [...target.roles, role];
+    if (nextRoles.length === 0) {
+      addToast("Kullanıcının en az bir rolü olmalıdır.", "error");
+      return;
+    }
+
+    setUpdatingRoleUserId(target.id);
+    try {
+      const res = await fetch("/api/platform/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_user_roles",
+          userId: target.id,
+          roles: nextRoles,
+        }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        addToast(j.error || "Rol güncellenemedi.", "error");
+        return;
+      }
+      addToast(`${target.name} rolleri güncellendi: ${nextRoles.join(", ")}`, "success");
+      await fetchAdmin();
+    } finally {
+      setUpdatingRoleUserId(null);
+    }
+  };
+
+  const handleSavePermissions = async (teacherId: string) => {
+    const draft = permDrafts[teacherId];
+    if (!draft) return;
+    setSavingTeacherId(teacherId);
+    try {
+      const res = await fetch("/api/platform/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_teacher_permissions",
+          teacherId,
+          profileName: draft.profileName,
+          canViewGameMetrics: draft.canViewGameMetrics,
+          canViewSpeakingStats: draft.canViewSpeakingStats,
+          canViewErrorDetails: draft.canViewErrorDetails,
+          canSendPdf: draft.canSendPdf,
+          canStartLessonCall: draft.canStartLessonCall,
+          maxStudentsVisible: Number(draft.maxStudentsVisible) || 30,
+          metricsWindowDays: Number(draft.metricsWindowDays) || 30,
+        }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        addToast(j.error || "Öğretmen sınırları kaydedilemedi.", "error");
+        return;
+      }
+      addToast(`${draft.teacherName} yetki sınırları veritabanına kaydedildi.`, "success");
+      await fetchAdmin();
+    } finally {
+      setSavingTeacherId(null);
+    }
+  };
+
+  if (ctxLoading || loading) {
     return (
-      <Card className="space-y-2 p-6 text-center">
-        <ShieldCheck className="mx-auto h-8 w-8 text-rose-500" />
-        <p className="text-sm font-bold text-slate-900 dark:text-white">{t("admin.accessDenied")}</p>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">{t("admin.accessDeniedHint")}</p>
-        <Link href="/">
-          <Button size="sm" variant="outline">
-            {t("nav.home")}
-          </Button>
-        </Link>
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
+      </div>
+    );
+  }
+
+  if (!isSuperAdmin) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+          <Shield className="h-10 w-10 text-rose-500" />
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Yetkisiz Erişim</h1>
+          <p className="max-w-md text-sm text-slate-500">
+            SuperAdmin paneli yalnızca <span className="font-semibold">SUPER_ADMIN</span> rolüne
+            sahip yöneticiler tarafından görüntülenebilir.
+          </p>
+        </CardContent>
       </Card>
     );
   }
 
-  const students = users.filter((user) => user.role === "STUDENT");
-  const teachers = users.filter((user) => user.role === "TEACHER");
-  const totalQuestions = results.reduce((sum, result) => sum + result.totalQuestions, 0);
-  const totalCorrect = results.reduce((sum, result) => sum + result.score, 0);
-  const avgAccuracy = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
-  const spamCount = rooms.reduce((sum, room) => sum + room.spamReports.length, 0);
+  if (error || !payload) {
+    return (
+      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+        {error || "Veriler yüklenemedi."}
+      </div>
+    );
+  }
 
-  const roleData = [
-    { name: t("admin.roleStudent"), value: students.length },
-    { name: t("admin.roleTeacher"), value: teachers.length },
-    { name: t("admin.roleAdmin"), value: users.filter((user) => user.role === "SUPER_ADMIN").length },
+  const { kpis, users, logs, gameResults, spamReports } = payload;
+
+  const filteredUsers = users.filter((u) => {
+    if (!userSearch.trim()) return true;
+    const q = userSearch.toLowerCase();
+    return u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+  });
+
+  const filteredLogs = logs.filter((l) => {
+    if (!logSearch.trim()) return true;
+    const q = logSearch.toLowerCase();
+    return (
+      l.user_name.toLowerCase().includes(q) ||
+      l.event_type.toLowerCase().includes(q) ||
+      l.details.toLowerCase().includes(q)
+    );
+  });
+
+  const roleChartData = [
+    { name: "Öğrenci", value: kpis.totalStudents },
+    { name: "Öğretmen", value: kpis.totalTeachers },
+    {
+      name: "SuperAdmin",
+      value: users.filter((u) => u.roles.includes("SUPER_ADMIN")).length,
+    },
   ];
 
-  const roomData = rooms.map((room) => ({
-    name: room.title.length > 12 ? `${room.title.slice(0, 12)}…` : room.title,
-    users: room.activeUsersCount,
+  const topicMap = new Map<string, { sum: number; count: number }>();
+  for (const g of gameResults) {
+    const cur = topicMap.get(g.topic) || { sum: 0, count: 0 };
+    cur.sum += Number(g.accuracy_pct || 0);
+    cur.count += 1;
+    topicMap.set(g.topic, cur);
+  }
+  const topicChartData = Array.from(topicMap.entries()).map(([topic, v]) => ({
+    topic,
+    accuracy: Math.round(v.sum / v.count),
+    sessions: v.count,
   }));
 
-  const kpis = [
-    { label: t("admin.totalUsers"), value: users.length, icon: Users, tone: "text-primary-600 dark:text-primary-400" },
-    { label: t("admin.students"), value: students.length, icon: BookOpen, tone: "text-emerald-600 dark:text-emerald-400" },
-    { label: t("admin.gameAttempts"), value: results.length, icon: Gamepad2, tone: "text-indigo-600 dark:text-indigo-400" },
-    { label: t("admin.avgAccuracy"), value: `${avgAccuracy}%`, icon: Activity, tone: "text-amber-600 dark:text-amber-400" },
-  ];
+  const inspectedLogs = inspectUser ? logs.filter((l) => l.user_id === inspectUser.id) : [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-1.5 text-lg font-bold text-slate-900 dark:text-white">
-            <ShieldCheck className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-            {t("admin.title")}
-          </h1>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">{t("admin.subtitle")}</p>
+          <div className="flex items-center gap-2">
+            <Shield className="h-6 w-6 text-brand-600" />
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              SuperAdmin Kontrol Merkezi
+            </h1>
+          </div>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Kesintisiz canlı kullanıcı izleme, oyun/konuşma metrikleri, öğretmen yetki sınırları ve
+            tüm veritabanı logları.
+          </p>
         </div>
-        <Badge variant="success">{t("admin.live")}</Badge>
+        <Button variant="outline" size="sm" onClick={() => void fetchAdmin()} className="gap-1.5">
+          <RefreshCw className="h-4 w-4" />
+          Canlı Yenile
+        </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        {kpis.map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <Card key={kpi.label} className="p-3">
-              <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                <Icon className={`h-3 w-3 ${kpi.tone}`} />
-                {kpi.label}
-              </p>
-              <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{kpi.value}</p>
-            </Card>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <Card className="p-3">
-          <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <Mic className="h-3 w-3 text-emerald-500" />
-            {t("admin.activeRooms")}
-          </p>
-          <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{rooms.length}</p>
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span>Toplam / Çevrimiçi</span>
+              <Users className="h-4 w-4 text-brand-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              {kpis.totalUsers}{" "}
+              <span className="text-sm font-semibold text-emerald-600">
+                ({kpis.onlineUsers} aktif)
+              </span>
+            </p>
+          </CardContent>
         </Card>
-        <Card className="p-3">
-          <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <AlertTriangle className="h-3 w-3 text-rose-500" />
-            {t("admin.spamReports")}
-          </p>
-          <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{spamCount}</p>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span>Oyun Oturumu & Başarı</span>
+              <BarChart3 className="h-4 w-4 text-violet-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              {kpis.totalGameSessions}{" "}
+              <span className="text-sm font-semibold text-violet-600">%{kpis.avgAccuracy}</span>
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span>Spam & Kayıt Uyarısı</span>
+              <AlertTriangle className="h-4 w-4 text-rose-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              {kpis.totalSpamReports}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span>Kayıtlı Hareket Logu</span>
+              <Activity className="h-4 w-4 text-emerald-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              {kpis.totalLogs}
+            </p>
+          </CardContent>
         </Card>
       </div>
 
-      <section className="space-y-2">
-        <h2 className="px-1 text-sm font-bold text-slate-900 dark:text-white">{t("admin.roleDistribution")}</h2>
-        <Card className="p-2">
-          {mounted ? (
-            <div className="h-40 w-full">
+      {/* Charts */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardContent className="p-5">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Konulara Göre Ortalama Doğruluk (%)
+            </h2>
+            <div className="mt-4 h-64 w-full">
+              {topicChartData.length === 0 ? (
+                <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                  Henüz oyun verisi yok
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={topicChartData}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                    <XAxis dataKey="topic" tick={{ fontSize: 11 }} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar dataKey="accuracy" name="Doğruluk %" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Platform Rol Dağılımı
+            </h2>
+            <div className="mt-4 h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={roleData} dataKey="value" nameKey="name" innerRadius={38} outerRadius={62} paddingAngle={2}>
-                    {roleData.map((entry, index) => (
-                      <Cell key={entry.name} fill={ROLE_COLORS[index % ROLE_COLORS.length]} />
+                  <Pie
+                    data={roleChartData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={55}
+                    outerRadius={88}
+                    paddingAngle={4}
+                  >
+                    {roleChartData.map((_, idx) => (
+                      <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
+                  <Tooltip />
                 </PieChart>
               </ResponsiveContainer>
             </div>
-          ) : (
-            <div className="h-40 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
-          )}
-          <div className="flex justify-center gap-3 pb-1 text-[10px] text-slate-500 dark:text-slate-400">
-            {roleData.map((entry, index) => (
-              <span key={entry.name} className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ROLE_COLORS[index] }} />
-                {entry.name} ({entry.value})
-              </span>
-            ))}
-          </div>
-        </Card>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="px-1 text-sm font-bold text-slate-900 dark:text-white">{t("admin.roomOccupancy")}</h2>
-        <Card className="p-2">
-          {mounted ? (
-            <div className="h-40 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={roomData} margin={{ top: 4, right: 4, bottom: 0, left: -22 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 8 }} interval={0} />
-                  <YAxis tick={{ fontSize: 9 }} />
-                  <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
-                  <Bar dataKey="users" fill="#22C55E" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <div className="h-40 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
-          )}
-        </Card>
-      </section>
-
-      <section className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">{t("admin.liveFeed")}</h2>
-          <span className="text-[10px] text-slate-400">{t("admin.eventsCount", { count: events.length })}</span>
-        </div>
-        <Card className="max-h-72 space-y-1.5 overflow-y-auto p-2">
-          {logs.slice(0, 20).map((log) => (
-            <div key={log.id} className="rounded-lg border border-slate-100 px-2 py-1.5 dark:border-slate-800">
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[10px] font-bold text-slate-700 dark:text-slate-200">
-                  {log.userName}
+            <div className="mt-2 flex justify-center gap-4 text-xs text-slate-600 dark:text-slate-300">
+              {roleChartData.map((r, i) => (
+                <span key={r.name} className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: PIE_COLORS[i] }}
+                  />
+                  {r.name}: <strong>{r.value}</strong>
                 </span>
-                <span className="shrink-0 font-mono text-[8px] text-slate-400">
-                  {new Date(log.timestamp).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}
-                </span>
-              </div>
-              <p className="line-clamp-2 text-[10px] text-slate-500 dark:text-slate-400">{log.details}</p>
-              <span className="mt-0.5 inline-block rounded bg-slate-100 px-1 py-0.5 font-mono text-[8px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                {log.eventType}
-              </span>
+              ))}
             </div>
-          ))}
+          </CardContent>
         </Card>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="px-1 text-sm font-bold text-slate-900 dark:text-white">{t("admin.users")}</h2>
-        <Card className="divide-y divide-slate-100 p-0 dark:divide-slate-800">
-          {users.map((user) => {
-            const last = logs.find((log) => log.userId === user.id);
-            return (
-              <div key={user.id} className="flex items-center gap-2 px-3 py-2">
-                <Avatar fallback={user.name} size="sm" isOnline={user.isOnline} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">{user.name}</p>
-                  <p className="truncate text-[9px] text-slate-400">
-                    {last ? last.details : t("admin.noActivity")}
-                  </p>
-                </div>
-                <Badge variant={user.role === "SUPER_ADMIN" ? "default" : user.role === "TEACHER" ? "warning" : "success"}>
-                  {user.role === "SUPER_ADMIN" ? "Admin" : user.role === "TEACHER" ? "Hoca" : "Öğrenci"}
-                </Badge>
-              </div>
-            );
-          })}
-        </Card>
-      </section>
-
-      <div className="grid grid-cols-2 gap-2">
-        <Link href="/admin/users">
-          <Button variant="outline" className="w-full gap-1">
-            <Users className="h-4 w-4" />
-            {t("admin.userManagement")}
-          </Button>
-        </Link>
-        <Link href="/admin/permissions">
-          <Button variant="outline" className="w-full gap-1">
-            <ShieldCheck className="h-4 w-4" />
-            {t("admin.permissions")}
-          </Button>
-        </Link>
       </div>
 
-      <Card className="flex items-start gap-2 border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-900 dark:bg-indigo-950/40">
-        <ArrowUpRight className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" />
-        <p className="text-[10px] leading-relaxed text-indigo-800 dark:text-indigo-200">
-          {t("admin.demoNote")}
-        </p>
+      {/* All Users + Live Online Status + Role Editor */}
+      <Card>
+        <CardContent className="p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                Tüm Kullanıcılar, Canlı Durum & Rol Yönetimi
+              </h2>
+              <p className="text-xs text-slate-500">
+                Çift rol (ör. TEACHER + SUPER_ADMIN) atayabilir veya her kullanıcının canlı hareket
+                loglarını inceleyebilirsiniz.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Kullanıcı ara..."
+                className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
+                  <th className="py-2.5 pr-3">Kullanıcı</th>
+                  <th className="py-2.5 px-3">Durum</th>
+                  <th className="py-2.5 px-3">Roller (Çoklu Seçim)</th>
+                  <th className="py-2.5 px-3">Seviye</th>
+                  <th className="py-2.5 pl-3 text-right">Hareket Logu</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {filteredUsers.map((u) => (
+                  <tr key={u.id}>
+                    <td className="py-3 pr-3">
+                      <p className="font-semibold text-slate-900 dark:text-white">{u.name}</p>
+                      <p className="text-xs text-slate-500">{u.email}</p>
+                    </td>
+                    <td className="py-3 px-3">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                          u.isOnline
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                            : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "h-2 w-2 rounded-full",
+                            u.isOnline ? "bg-emerald-500" : "bg-slate-400"
+                          )}
+                        />
+                        {u.isOnline ? "Çevrimiçi" : "Çevrimdışı"}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(["STUDENT", "TEACHER", "SUPER_ADMIN"] as PlatformRole[]).map((role) => {
+                          const active = u.roles.includes(role);
+                          return (
+                            <button
+                              key={role}
+                              type="button"
+                              disabled={updatingRoleUserId === u.id}
+                              onClick={() => void handleToggleRole(u, role)}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition",
+                                active
+                                  ? "border-brand-500 bg-brand-600 text-white"
+                                  : "border-slate-200 bg-white text-slate-500 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900"
+                              )}
+                            >
+                              {active && <Check className="h-3 w-3" />}
+                              {role}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3">
+                      <Badge variant="outline">{u.targetLevel}</Badge>
+                    </td>
+                    <td className="py-3 pl-3 text-right">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setInspectUser(u)}
+                      >
+                        Logları Gör
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
       </Card>
+
+      {/* Teacher Permission Limits Editor */}
+      <Card>
+        <CardContent className="p-5">
+          <div className="flex items-center gap-2">
+            <Sliders className="h-5 w-5 text-brand-600" />
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Öğretmen Metrik & Yetki Sınırları
+            </h2>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Her öğretmenin kendi sınıflarında görebileceği metrik aralığını, hata detaylarını, PDF ve
+            ders çağrısı yetkilerini buradan canlı olarak sınırlandırın.
+          </p>
+
+          <div className="mt-4 space-y-4">
+            {Object.values(permDrafts).map((tp) => (
+              <div
+                key={tp.teacherId}
+                className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-slate-900 dark:text-white">{tp.teacherName}</p>
+                    <p className="text-xs text-slate-500">{tp.teacherEmail}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    isLoading={savingTeacherId === tp.teacherId}
+                    onClick={() => void handleSavePermissions(tp.teacherId)}
+                  >
+                    <Save className="mr-1.5 h-3.5 w-3.5" />
+                    Sınırları Kaydet
+                  </Button>
+                </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {(
+                    [
+                      { key: "canViewGameMetrics", label: "Oyun Metrikleri" },
+                      { key: "canViewErrorDetails", label: "Hata Detayları" },
+                      { key: "canSendPdf", label: "Sohbette PDF" },
+                      { key: "canStartLessonCall", label: "Ders Çağrısı" },
+                    ] as const
+                  ).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold dark:border-slate-700"
+                    >
+                      <span>{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={tp[item.key]}
+                        onChange={(e) =>
+                          setPermDrafts((prev) => ({
+                            ...prev,
+                            [tp.teacherId]: { ...prev[tp.teacherId], [item.key]: e.target.checked },
+                          }))
+                        }
+                        className="h-4 w-4 accent-brand-600"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60">
+                    <span className="font-medium text-slate-600 dark:text-slate-300">
+                      Maks. Görünür Öğrenci Sayısı
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={tp.maxStudentsVisible}
+                      onChange={(e) =>
+                        setPermDrafts((prev) => ({
+                          ...prev,
+                          [tp.teacherId]: {
+                            ...prev[tp.teacherId],
+                            maxStudentsVisible: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="h-8 w-24 rounded-lg border border-slate-300 bg-white px-2 text-right font-semibold dark:border-slate-700 dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60">
+                    <span className="font-medium text-slate-600 dark:text-slate-300">
+                      Metrik Geçmiş Penceresi (Gün)
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={tp.metricsWindowDays}
+                      onChange={(e) =>
+                        setPermDrafts((prev) => ({
+                          ...prev,
+                          [tp.teacherId]: {
+                            ...prev[tp.teacherId],
+                            metricsWindowDays: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="h-8 w-24 rounded-lg border border-slate-300 bg-white px-2 text-right font-semibold dark:border-slate-700 dark:bg-slate-900"
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Spam Reports + Global Activity Logs */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card>
+          <CardContent className="p-5">
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+              <AlertTriangle className="h-4 w-4 text-rose-500" />
+              Speaking Club Spam & Kayıtlar
+            </h2>
+            <div className="mt-3 space-y-2.5">
+              {spamReports.length === 0 ? (
+                <p className="text-xs text-slate-400">Aktif spam bildirimi yok.</p>
+              ) : (
+                spamReports.map((sr) => (
+                  <div
+                    key={sr.id}
+                    className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs dark:border-rose-900/50 dark:bg-rose-950/30"
+                  >
+                    <p className="font-bold text-rose-700 dark:text-rose-300">{sr.room_title}</p>
+                    <p className="mt-0.5 text-slate-700 dark:text-slate-200">
+                      {sr.reporter_name} → <strong>{sr.target_name}</strong>
+                    </p>
+                    <p className="mt-0.5 text-slate-500">{sr.reason}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardContent className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                <Activity className="h-4 w-4 text-brand-500" />
+                Canlı Sistem Hareket Logları
+              </h2>
+              <input
+                type="search"
+                value={logSearch}
+                onChange={(e) => setLogSearch(e.target.value)}
+                placeholder="Loglarda ara..."
+                className="h-8 w-52 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
+              {filteredLogs.slice(0, 60).map((log) => (
+                <div
+                  key={log.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/40"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {log.user_name}
+                    </span>{" "}
+                    <Badge variant="outline" className="mx-1 text-[10px]">
+                      {log.event_type}
+                    </Badge>
+                    <span className="text-slate-600 dark:text-slate-300">{log.details}</span>
+                  </div>
+                  <span className="shrink-0 text-[11px] text-slate-400">
+                    {new Date(log.created_at).toLocaleString("tr-TR")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Per-User Log Inspector Modal */}
+      <Modal
+        isOpen={Boolean(inspectUser)}
+        onClose={() => setInspectUser(null)}
+        title={inspectUser ? `${inspectUser.name} — Hareket Geçmişi` : ""}
+        description={inspectUser ? `${inspectUser.email} • Son 200 kayıt içi` : undefined}
+      >
+        <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+          {inspectedLogs.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500">
+              Bu kullanıcıya ait hareket kaydı bulunamadı.
+            </p>
+          ) : (
+            inspectedLogs.map((l) => (
+              <div
+                key={l.id}
+                className="rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant="default">{l.event_type}</Badge>
+                  <span className="text-[11px] text-slate-400">
+                    {new Date(l.created_at).toLocaleString("tr-TR")}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-slate-700 dark:text-slate-200">{l.details}</p>
+              </div>
+            ))
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

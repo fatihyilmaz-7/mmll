@@ -2,49 +2,79 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { Clock, ExternalLink, PhoneCall, PhoneMissed, X } from "lucide-react";
-import { Button } from "@/components/ui";
-import { useI18n } from "@/lib/i18n";
-import { usePlatformStore } from "@/stores/platform-store";
+import { Phone, PhoneOff, Sparkles } from "lucide-react";
+import { usePlatform } from "@/lib/platform/platform-context";
+import { useToast } from "@/components/ui";
 
-const RING_TIMEOUT_SECONDS = 45;
-
-/**
- * Full-screen lesson-call ring UI (T-0099 & T-0100).
- * Includes vibration pattern, 45s auto-timeout, busy/decline actions, and live routing.
- */
 export function IncomingCallModal() {
-  const { t } = useI18n();
   const router = useRouter();
-  const call = usePlatformStore((state) => state.activeIncomingCall);
-  const currentUser = usePlatformStore((state) => state.currentUser);
-  const events = usePlatformStore((state) => state.events);
-  const joinActiveCall = usePlatformStore((state) => state.joinActiveCall);
-  const dismiss = usePlatformStore((state) => state.dismissIncomingCall);
-  const joinRoom = usePlatformStore((state) => state.joinSpeakingRoom);
-  const setSpeakingSheetOpen = usePlatformStore((state) => state.setSpeakingSheetOpen);
+  const { addToast } = useToast();
+  const { data, refresh, setSpeakingSheetOpen, preJoinMicMuted } = usePlatform();
 
-  const [remaining, setRemaining] = React.useState(RING_TIMEOUT_SECONDS);
+  const call = data?.incomingCall || null;
+  const [dismissedId, setDismissedId] = React.useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = React.useState(45);
+  const [responding, setResponding] = React.useState(false);
 
+  const visibleCall = call && call.id !== dismissedId ? call : null;
+
+  // Countdown + gentle Web Audio ringtone + vibration
   React.useEffect(() => {
-    if (!call || currentUser.role !== "STUDENT") return;
-    setRemaining(RING_TIMEOUT_SECONDS);
+    if (!visibleCall) return;
 
-    // Trigger mobile vibration pattern when supported
+    const expiryMs = Math.max(
+      1,
+      Math.round((new Date(visibleCall.expiresAt).getTime() - Date.now()) / 1000)
+    );
+    setSecondsLeft(Math.min(60, expiryMs));
+
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       try {
-        navigator.vibrate([300, 150, 300, 150, 300]);
+        navigator.vibrate([300, 150, 300, 500]);
       } catch {
-        // ignore
+        // Ignore browser vibration restrictions
       }
     }
 
-    const timer = window.setInterval(() => {
-      setRemaining((prev) => {
+    let audioCtx: AudioContext | null = null;
+    const playChime = () => {
+      try {
+        const Ctx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctx) return;
+        audioCtx = audioCtx || new Ctx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.18);
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.45);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.45);
+      } catch {
+        // Autoplay policy may block before user gesture
+      }
+    };
+
+    playChime();
+    const ringTimer = window.setInterval(playChime, 2600);
+    const tickTimer = window.setInterval(() => {
+      setSecondsLeft((prev) => {
         if (prev <= 1) {
-          window.clearInterval(timer);
-          dismiss();
+          void fetch("/api/platform/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "respond_call",
+              callId: visibleCall.id,
+              status: "missed",
+            }),
+          }).catch(() => null);
+          setDismissedId(visibleCall.id);
           return 0;
         }
         return prev - 1;
@@ -52,84 +82,137 @@ export function IncomingCallModal() {
     }, 1000);
 
     return () => {
-      window.clearInterval(timer);
-      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-        try {
-          navigator.vibrate(0);
-        } catch {
-          // ignore
-        }
+      window.clearInterval(ringTimer);
+      window.clearInterval(tickTimer);
+      if (audioCtx) {
+        audioCtx.close().catch(() => null);
       }
     };
-  }, [call, currentUser.role, dismiss]);
+  }, [visibleCall]);
 
-  if (!call || currentUser.role !== "STUDENT") return null;
+  if (!visibleCall) return null;
 
-  const event = events.find((candidate) => candidate.id === call.eventId);
-
-  const handleJoin = () => {
-    if (event?.delivery === "GOOGLE_MEET" && event.meetLink) {
-      window.open(event.meetLink, "_blank", "noopener,noreferrer");
-    } else if (event?.delivery === "SPEAKING_ROOM" && event.speakingRoomId) {
-      joinRoom(event.speakingRoomId);
-      setSpeakingSheetOpen(true);
-    } else if (event?.delivery === "IN_APP_GAME") {
-      router.push("/games");
-    } else {
-      router.push(`/calls/${call.eventId}`);
+  const handleDecline = async () => {
+    setResponding(true);
+    try {
+      await fetch("/api/platform/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "respond_call",
+          callId: visibleCall.id,
+          status: "declined",
+        }),
+      });
+      setDismissedId(visibleCall.id);
+      void refresh();
+    } finally {
+      setResponding(false);
     }
-    joinActiveCall();
+  };
+
+  const handleAnswer = async () => {
+    setResponding(true);
+    try {
+      await fetch("/api/platform/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "respond_call",
+          callId: visibleCall.id,
+          status: "answered",
+        }),
+      });
+      setDismissedId(visibleCall.id);
+      addToast(`${visibleCall.eventTitle} etkinliğine bağlanılıyor...`, "success");
+
+      if (visibleCall.delivery === "GOOGLE_MEET") {
+        window.open(visibleCall.targetLink, "_blank", "noopener,noreferrer");
+        await refresh();
+        return;
+      }
+
+      if (visibleCall.delivery === "SPEAKING_ROOM") {
+        const roomId = visibleCall.targetLink.startsWith("room:")
+          ? visibleCall.targetLink.replace("room:", "")
+          : data?.speakingRooms[0]?.id;
+        if (roomId) {
+          await fetch("/api/platform/speaking", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "join",
+              roomId,
+              isMuted: preJoinMicMuted,
+            }),
+          }).catch(() => null);
+        }
+        await refresh();
+        setSpeakingSheetOpen(true);
+        return;
+      }
+
+      await refresh();
+      router.push("/games");
+    } finally {
+      setResponding(false);
+    }
   };
 
   return (
     <div
-      role="alertdialog"
+      role="dialog"
       aria-modal="true"
-      aria-label={t("call.incoming")}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md"
+      aria-label="Gelen ders çağrısı"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-between bg-gradient-to-b from-slate-950 via-brand-950 to-slate-950 px-6 py-14 text-white"
     >
-      <motion.div
-        initial={{ scale: 0.92, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        className="relative w-full max-w-sm overflow-hidden rounded-3xl border border-emerald-400/70 bg-white p-6 text-center shadow-2xl dark:bg-slate-900"
-      >
-        <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-8 ring-emerald-500/20 dark:bg-emerald-950 dark:text-emerald-400">
-          <PhoneCall className="h-9 w-9 animate-bounce" />
-        </div>
-
-        <span className="mb-2 inline-block rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-          {t("call.incoming")}
+      <div className="flex flex-col items-center text-center">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-4 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-400/30">
+          <Sparkles className="h-3.5 w-3.5" />
+          Canlı Ders Çağrısı • {secondsLeft}s
         </span>
-        <h3 className="text-lg font-bold text-slate-900 dark:text-white">{call.eventTitle}</h3>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          {t("call.from", { name: call.callerName })}
+        <h2 className="mt-6 text-2xl font-bold tracking-tight sm:text-3xl">
+          {visibleCall.callerName}
+        </h2>
+        <p className="mt-2 max-w-md text-base text-slate-300">
+          sizi <span className="font-semibold text-white">{visibleCall.eventTitle}</span> etkinliğine
+          çağırıyor
         </p>
+      </div>
 
-        <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-          <Clock className="h-3 w-3" />
-          {remaining}s
-        </p>
-
-        <div className="mt-6 flex gap-2">
-          <Button variant="outline" className="flex-1 gap-1" onClick={dismiss}>
-            <X className="h-4 w-4" />
-            {t("call.decline")}
-          </Button>
-          <Button variant="accent" className="flex-1 gap-1" onClick={handleJoin}>
-            {t("call.join")}
-            <ExternalLink className="h-4 w-4" />
-          </Button>
+      <div className="relative flex items-center justify-center">
+        <span className="absolute h-40 w-40 animate-ping rounded-full bg-emerald-500/20" />
+        <span className="absolute h-28 w-28 animate-pulse rounded-full bg-emerald-500/30" />
+        <div className="relative flex h-24 w-24 items-center justify-center rounded-full bg-emerald-500 shadow-2xl shadow-emerald-500/40">
+          <Phone className="h-10 w-10 text-white" />
         </div>
+      </div>
+
+      <div className="flex w-full max-w-sm items-center justify-around gap-6">
+        <button
+          type="button"
+          disabled={responding}
+          onClick={handleDecline}
+          className="flex flex-col items-center gap-2 focus:outline-none"
+        >
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 shadow-lg shadow-rose-600/30 transition hover:bg-rose-500 active:scale-95">
+            <PhoneOff className="h-7 w-7 text-white" />
+          </span>
+          <span className="text-xs font-medium text-slate-300">Reddet</span>
+        </button>
 
         <button
           type="button"
-          onClick={dismiss}
-          className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+          disabled={responding}
+          onClick={handleAnswer}
+          className="flex flex-col items-center gap-2 focus:outline-none"
         >
-          <PhoneMissed className="h-3 w-3" />
-          Şu an meşgulüm (öğretmene bildir)
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/40 transition hover:bg-emerald-400 active:scale-95">
+            <Phone className="h-7 w-7 text-white" />
+          </span>
+          <span className="text-xs font-semibold text-emerald-300">Katıl</span>
         </button>
-      </motion.div>
+      </div>
     </div>
   );
 }

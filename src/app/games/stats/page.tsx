@@ -2,131 +2,151 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ArrowLeft, Award, Clock, Gamepad2, Loader2 } from "lucide-react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { ArrowLeft, Award, Clock3, Gamepad2, Target, TrendingUp } from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui";
-import { usePlatformStore } from "@/stores/platform-store";
-import { gameStatsFor } from "@/lib/platform/selectors";
+import { Badge, Button, Card, CardContent } from "@/components/ui";
+import { usePlatform } from "@/lib/platform/platform-context";
 
-export default function MyGameStatsPage() {
-  const currentUser = usePlatformStore((s) => s.currentUser);
-  const results = usePlatformStore((s) => s.gameResults);
-  const stats = gameStatsFor(results, currentUser.id);
-  const [mounted, setMounted] = React.useState(false);
+export default function GameStatsPage() {
+  const { data, loading } = usePlatform();
 
-  React.useEffect(() => setMounted(true), []);
+  if (loading || !data) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
+      </div>
+    );
+  }
 
-  const topicMap = new Map<string, { topic: string; correct: number; total: number }>();
-  stats.results.forEach((r) => {
-    const cur = topicMap.get(r.topic) ?? { topic: r.topic, correct: 0, total: 0 };
-    cur.correct += r.score;
-    cur.total += r.totalQuestions;
+  const results = data.myGameResults;
+  const totalSeconds = results.reduce((sum, r) => sum + r.durationSeconds, 0);
+  const avgAccuracy =
+    results.length > 0
+      ? Math.round(results.reduce((sum, r) => sum + r.accuracyPct, 0) / results.length)
+      : 0;
+
+  const topicMap = new Map<string, { sum: number; count: number }>();
+  for (const r of results) {
+    const cur = topicMap.get(r.topic) || { sum: 0, count: 0 };
+    cur.sum += r.accuracyPct;
+    cur.count += 1;
     topicMap.set(r.topic, cur);
-  });
-
-  const topicChart = Array.from(topicMap.values()).map((item) => ({
-    topic: item.topic,
-    accuracy: item.total > 0 ? Math.round((item.correct / item.total) * 100) : 0,
+  }
+  const chartData = Array.from(topicMap.entries()).map(([topic, v]) => ({
+    topic,
+    accuracy: Math.round(v.sum / v.count),
   }));
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Oyun İstatistiklerim
+          </h1>
+          <p className="text-sm text-slate-500">
+            Tüm oyun oturumlarınız, süreleriniz ve konu bazlı başarı analizi.
+          </p>
+        </div>
         <Link href="/games">
-          <Button variant="ghost" size="icon" aria-label="Geri">
-            <ArrowLeft className="h-4 w-4" />
+          <Button variant="outline" size="sm">
+            <ArrowLeft className="mr-1.5 h-4 w-4" />
+            Oyun Alanı
           </Button>
         </Link>
-        <div>
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white">Benim İstatistiklerim</h1>
-          <p className="text-[11px] text-slate-500">Konu bazlı doğruluk analizi ve oyun geçmişin</p>
-        </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <Card className="p-3">
-          <p className="flex items-center gap-1 text-[10px] text-slate-500">
-            <Target className="h-3 w-3 text-primary-600" /> Doğruluk
-          </p>
-          <p className="mt-1 text-xl font-black text-primary-600">{stats.accuracy}%</p>
+      <div className="grid grid-cols-3 gap-3">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <Gamepad2 className="h-4 w-4 text-brand-500" />
+              Oyun Sayısı
+            </div>
+            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
+              {results.length}
+            </p>
+          </CardContent>
         </Card>
-        <Card className="p-3">
-          <p className="flex items-center gap-1 text-[10px] text-slate-500">
-            <Gamepad2 className="h-3 w-3 text-emerald-600" /> Oyun
-          </p>
-          <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{stats.attempts}</p>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <Award className="h-4 w-4 text-emerald-500" />
+              Ort. Doğruluk
+            </div>
+            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">%{avgAccuracy}</p>
+          </CardContent>
         </Card>
-        <Card className="p-3">
-          <p className="flex items-center gap-1 text-[10px] text-slate-500">
-            <Clock3 className="h-3 w-3 text-amber-600" /> Süre
-          </p>
-          <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{stats.totalMinutes} dk</p>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <Clock className="h-4 w-4 text-violet-500" />
+              Toplam Süre
+            </div>
+            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
+              {Math.max(1, Math.round(totalSeconds / 60))} dk
+            </p>
+          </CardContent>
         </Card>
       </div>
 
-      <Card className="p-4 space-y-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-          <TrendingUp className="h-4 w-4 text-primary-600" />
-          Konu Performans Grafiği
-        </h2>
-        {mounted && topicChart.length > 0 ? (
-          <div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={topicChart} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="topic" tick={{ fontSize: 10 }} />
-                <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 10 }} />
-                <Tooltip />
-                <Bar dataKey="accuracy" radius={[6, 6, 0, 0]}>
-                  {topicChart.map((entry) => (
-                    <Cell
-                      key={entry.topic}
-                      fill={entry.accuracy >= 70 ? "#22C55E" : entry.accuracy >= 50 ? "#F59E0B" : "#EF4444"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+      <Card>
+        <CardContent className="p-5">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Konu Bazlı Performans
+          </h2>
+          <div className="mt-4 h-64 w-full">
+            {chartData.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                Henüz oyun tamamlamadınız.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                  <XAxis dataKey="topic" tick={{ fontSize: 12 }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="accuracy" name="Doğruluk %" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
-        ) : (
-          <p className="py-8 text-center text-xs text-slate-400">Henüz grafik verisi oluşmadı.</p>
-        )}
+        </CardContent>
       </Card>
 
-      <Card className="divide-y divide-slate-100 p-0 dark:divide-slate-800">
-        <div className="px-3.5 py-2.5 flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-            <Award className="h-4 w-4 text-amber-500" />
-            Oyun Geçmişi
-          </h2>
-          <Badge variant="outline">{stats.results.length} kayıt</Badge>
-        </div>
-        {stats.results.length === 0 ? (
-          <p className="p-6 text-center text-xs text-slate-400">İlk oyununu oynayarak geçmişini oluştur!</p>
-        ) : (
-          stats.results.map((r) => (
-            <div key={r.id} className="flex items-center justify-between px-3.5 py-2.5">
-              <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">{r.topic}</p>
-                <p className="text-[10px] text-slate-500">
-                  {r.durationSeconds}s · {new Date(r.timestamp).toLocaleString("tr-TR")}
-                </p>
+      <Card>
+        <CardContent className="p-5">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">Geçmiş Oturumlar</h2>
+          <div className="mt-3 space-y-2.5">
+            {results.map((r) => (
+              <div
+                key={r.id}
+                className="rounded-xl border border-slate-200/80 p-3.5 text-sm dark:border-slate-800"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-slate-900 dark:text-white">{r.summaryText}</p>
+                  <Badge variant={r.accuracyPct >= 70 ? "success" : "warning"}>
+                    %{r.accuracyPct} • {r.durationSeconds}s
+                  </Badge>
+                </div>
+                {r.mistakes.length > 0 && (
+                  <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                    Tekrar edilmesi gerekenler: {r.mistakes.join(" • ")}
+                  </p>
+                )}
               </div>
-              <Badge variant={r.score / r.totalQuestions >= 0.7 ? "success" : "warning"}>
-                {r.score}/{r.totalQuestions}
-              </Badge>
-            </div>
-          ))
-        )}
+            ))}
+          </div>
+        </CardContent>
       </Card>
     </div>
   );

@@ -1,169 +1,176 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
-import { Button, Modal, useToast } from "@/components/ui";
-import { demoQuiz } from "@/data/demo";
-import { useI18n } from "@/lib/i18n";
-import { usePlatformStore } from "@/stores/platform-store";
+import { CheckCircle2, Clock3, RotateCcw, Trophy, XCircle } from "lucide-react";
+import { Button, Modal } from "@/components/ui";
+import { usePlatform } from "@/lib/platform/platform-context";
+
+interface QuizQuestion {
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  mistakeLabel: string;
+}
+
+const SIMPLE_PAST_QUESTIONS: QuizQuestion[] = [
+  { prompt: "Yesterday, I ___ to the library with my classmates.", options: ["go", "went", "gone", "going"], correctIndex: 1, mistakeLabel: "go -> went" },
+  { prompt: "She ___ a new English dictionary last weekend.", options: ["buy", "buyed", "bought", "buying"], correctIndex: 2, mistakeLabel: "buy -> bought" },
+  { prompt: "Mr. Emre ___ us irregular verbs in Tuesday's class.", options: ["teached", "taught", "teach", "teaching"], correctIndex: 1, mistakeLabel: "teach -> taught" },
+  { prompt: "We ___ the early morning train to London.", options: ["catched", "caught", "catch", "catching"], correctIndex: 1, mistakeLabel: "catch -> caught" },
+  { prompt: "Fatih ___ three essays for his IELTS preparation.", options: ["writed", "written", "wrote", "writes"], correctIndex: 2, mistakeLabel: "write -> wrote" },
+  { prompt: "Did you ___ the film we discussed in Speaking Club?", options: ["saw", "seen", "see", "seeing"], correctIndex: 2, mistakeLabel: "Did + V1 (see)" },
+  { prompt: "They ___ not finish the assignment before midnight.", options: ["did", "were", "was", "have"], correctIndex: 0, mistakeLabel: "did not + V1" },
+  { prompt: "My friend ___ me a great podcast recommendation.", options: ["bringed", "brought", "bring", "brings"], correctIndex: 1, mistakeLabel: "bring -> brought" },
+  { prompt: "I ___ about moving abroad after graduation.", options: ["thinked", "thought", "think", "thinking"], correctIndex: 1, mistakeLabel: "think -> thought" },
+  { prompt: "The lesson ___ exactly at 8 PM.", options: ["beginned", "begun", "began", "begins"], correctIndex: 2, mistakeLabel: "begin -> began" },
+];
 
 export function QuizGameModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useI18n();
-  const { addToast } = useToast();
-  const currentUser = usePlatformStore((state) => state.currentUser);
-  const submitGameResult = usePlatformStore((state) => state.submitGameResult);
-
+  const { refresh } = usePlatform();
   const [index, setIndex] = React.useState(0);
-  const [correct, setCorrect] = React.useState(0);
+  const [score, setScore] = React.useState(0);
   const [mistakes, setMistakes] = React.useState<string[]>([]);
+  const [elapsed, setElapsed] = React.useState(0);
   const [selected, setSelected] = React.useState<number | null>(null);
   const [finished, setFinished] = React.useState(false);
-  const startedAt = React.useRef<number>(Date.now());
 
-  const question = demoQuiz[index];
-
-  const restart = () => {
+  const reset = React.useCallback(() => {
     setIndex(0);
-    setCorrect(0);
+    setScore(0);
     setMistakes([]);
+    setElapsed(0);
     setSelected(null);
     setFinished(false);
-    startedAt.current = Date.now();
-  };
+  }, []);
 
-  const handleSelect = (optionIndex: number) => {
+  React.useEffect(() => {
+    if (open) reset();
+  }, [open, reset]);
+
+  React.useEffect(() => {
+    if (!open || finished) return;
+    const t = window.setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [open, finished]);
+
+  const current = SIMPLE_PAST_QUESTIONS[index];
+
+  const handleChoose = async (optIdx: number) => {
     if (selected !== null) return;
-    setSelected(optionIndex);
+    setSelected(optIdx);
+    const isCorrect = optIdx === current.correctIndex;
+    const nextScore = isCorrect ? score + 1 : score;
+    const nextMistakes = isCorrect ? mistakes : [...mistakes, current.mistakeLabel];
+    setScore(nextScore);
+    setMistakes(nextMistakes);
 
-    if (optionIndex === question.answerIndex) {
-      setCorrect((value) => value + 1);
-    } else {
-      setMistakes((current) => [...current, question.vocabulary]);
-    }
-  };
-
-  const next = () => {
-    if (index + 1 >= demoQuiz.length) {
-      const finalCorrect = correct;
-      const durationSeconds = Math.round((Date.now() - startedAt.current) / 1000);
-      setFinished(true);
-      submitGameResult({
-        studentId: currentUser.id,
-        studentName: currentUser.name,
-        gameTitle: "Past Tense Master",
-        topic: "Simple Past",
-        score: finalCorrect,
-        totalQuestions: demoQuiz.length,
-        durationSeconds,
-        mistakes,
-      });
-      addToast(
-        t("games.resultToast", { score: finalCorrect, total: demoQuiz.length }),
-        "success",
-        t("games.resultToastTitle")
-      );
-      return;
-    }
-    setIndex((value) => value + 1);
-    setSelected(null);
-  };
-
-  const close = () => {
-    restart();
-    onClose();
+    window.setTimeout(async () => {
+      if (index + 1 >= SIMPLE_PAST_QUESTIONS.length) {
+        setFinished(true);
+        await fetch("/api/platform/games", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            gameSlug: "quiz-battle",
+            gameTitle: "Quiz Battle — Simple Past",
+            topic: "Simple Past",
+            score: nextScore,
+            totalQuestions: SIMPLE_PAST_QUESTIONS.length,
+            durationSeconds: Math.max(1, elapsed),
+            mistakes: nextMistakes,
+          }),
+        });
+        await refresh();
+      } else {
+        setIndex((i) => i + 1);
+        setSelected(null);
+      }
+    }, 550);
   };
 
   return (
-    <Modal isOpen={open} onClose={close} title={t("games.quizTitle")} description={t("games.quizSubtitle")}>
+    <Modal isOpen={open} onClose={onClose} title="Quiz Battle — Simple Past (10 Soru)">
       {finished ? (
-        <div className="space-y-4 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">
-            <CheckCircle2 className="h-8 w-8" />
-          </div>
+        <div className="space-y-4 py-3 text-center">
+          <Trophy className="mx-auto h-12 w-12 text-amber-500" />
           <div>
-            <p className="text-2xl font-black text-slate-900 dark:text-white">
-              {correct}/{demoQuiz.length}
+            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              Skorun: {score} / {SIMPLE_PAST_QUESTIONS.length}
+            </h3>
+            <p className="text-xs text-slate-500">
+              Süre: {elapsed} saniye · Tüm hatalar ve metrikler veritabanına kaydedildi!
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">{t("games.savedToMetrics")}</p>
           </div>
-
           {mistakes.length > 0 ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-left dark:border-amber-900 dark:bg-amber-950/40">
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                {t("games.weakTopics")}
+            <div className="rounded-xl bg-rose-50 p-3 text-left dark:bg-rose-950/40">
+              <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300 mb-1.5">
+                Hata Yapılan Noktalar:
               </p>
-              <ul className="space-y-0.5 text-[11px] text-amber-800 dark:text-amber-200">
-                {Array.from(new Set(mistakes)).map((item) => (
-                  <li key={item}>• {item}</li>
+              <div className="flex flex-wrap gap-1.5">
+                {mistakes.map((m) => (
+                  <span key={m} className="rounded-lg bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:bg-slate-900 dark:text-rose-300">
+                    {m}
+                  </span>
                 ))}
-              </ul>
+              </div>
             </div>
-          ) : (
-            <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-              {t("games.perfect")}
-            </p>
-          )}
-
+          ) : null}
           <div className="flex gap-2">
-            <Button variant="outline" className="flex-1 gap-1" onClick={restart}>
-              <RotateCcw className="h-4 w-4" />
-              {t("games.retry")}
+            <Button variant="outline" className="flex-1 gap-1" onClick={reset}>
+              <RotateCcw className="h-4 w-4" /> Tekrar Oyna
             </Button>
-            <Button className="flex-1" onClick={close}>
-              {t("common.close")}
+            <Button className="flex-1" onClick={onClose}>
+              Grafikleri Gör
             </Button>
           </div>
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-            <span>
-              {t("games.questionOf", { current: index + 1, total: demoQuiz.length })}
-            </span>
-            <span className="rounded-full bg-primary-50 px-2 py-0.5 text-primary-700 dark:bg-primary-950 dark:text-primary-300">
-              {t("games.correctCount", { count: correct })}
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>Soru {index + 1} / {SIMPLE_PAST_QUESTIONS.length}</span>
+            <span className="inline-flex items-center gap-1 font-mono">
+              <Clock3 className="h-3.5 w-3.5" /> {elapsed}s · Skor: {score}
             </span>
           </div>
 
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
             <div
-              className="h-full rounded-full bg-primary-600 transition-all"
-              style={{ width: `${((index + (selected !== null ? 1 : 0)) / demoQuiz.length) * 100}%` }}
+              className="h-full bg-primary-600 transition-all"
+              style={{ width: `${((index + 1) / SIMPLE_PAST_QUESTIONS.length) * 100}%` }}
             />
           </div>
 
-          <p className="text-sm font-bold text-slate-900 dark:text-white">{question.prompt}</p>
+          <p className="rounded-2xl bg-slate-50 p-4 text-sm font-bold text-slate-900 dark:bg-slate-800/70 dark:text-white">
+            {current.prompt}
+          </p>
 
-          <div className="space-y-1.5">
-            {question.options.map((option, optionIndex) => {
-              const isAnswer = optionIndex === question.answerIndex;
-              const isPicked = optionIndex === selected;
-              const showState = selected !== null;
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {current.options.map((opt, idx) => {
+              const isChosen = selected === idx;
+              const isRight = idx === current.correctIndex;
               return (
                 <button
-                  key={option}
+                  key={opt}
                   type="button"
-                  onClick={() => handleSelect(optionIndex)}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition ${
-                    showState && isAnswer
-                      ? "border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200"
-                      : showState && isPicked
-                        ? "border-rose-400 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-primary-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  disabled={selected !== null}
+                  onClick={() => void handleChoose(idx)}
+                  className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-left text-xs font-semibold transition ${
+                    selected === null
+                      ? "border-slate-200 bg-white hover:border-primary-500 hover:bg-primary-50/40 dark:border-slate-700 dark:bg-slate-900"
+                      : isRight
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                        : isChosen
+                          ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
+                          : "border-slate-200 opacity-50 dark:border-slate-800"
                   }`}
                 >
-                  <span>{option}</span>
-                  {showState && isAnswer ? <CheckCircle2 className="h-4 w-4" /> : null}
-                  {showState && isPicked && !isAnswer ? <XCircle className="h-4 w-4" /> : null}
+                  <span>{opt}</span>
+                  {selected !== null && isRight ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : null}
+                  {selected !== null && isChosen && !isRight ? <XCircle className="h-4 w-4 text-rose-600" /> : null}
                 </button>
               );
             })}
           </div>
-
-          <Button className="w-full" disabled={selected === null} onClick={next}>
-            {index + 1 >= demoQuiz.length ? t("games.finish") : t("games.next")}
-          </Button>
         </div>
       )}
     </Modal>

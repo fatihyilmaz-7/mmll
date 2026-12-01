@@ -1,369 +1,348 @@
 "use client";
 
 import * as React from "react";
-import { FileText, Plus, Upload } from "lucide-react";
-import { Button, Modal, useToast } from "@/components/ui";
-import { useI18n } from "@/lib/i18n";
-import { usePlatformStore } from "@/stores/platform-store";
-import { visibleStudentsFor } from "@/lib/platform/selectors";
-import type { EventDelivery, EventTopic } from "@/types/platform";
+import { Upload, FileText, Image as ImageIcon } from "lucide-react";
+import { Button, Input, Modal, useToast } from "@/components/ui";
+import { usePlatform } from "@/lib/platform/platform-context";
 
-type Audience = "CLASS" | "STUDENTS" | "GROUP";
+type TopicType = "GAME" | "FILM" | "SPEAKING_CLUB" | "LESSON";
+type DeliveryType = "INTERNAL_GAME" | "SPEAKING_ROOM" | "GOOGLE_MEET";
+type AudienceScope = "ALL" | "CLASS" | "GROUP" | "CUSTOM";
 
-const TOPICS: EventTopic[] = ["GAME", "FILM", "SPEAKING_CLUB", "LESSON"];
-const DELIVERIES: EventDelivery[] = ["GOOGLE_MEET", "SPEAKING_ROOM", "IN_APP_GAME"];
+const TOPIC_META: Record<TopicType, { label: string; svg: string }> = {
+  LESSON: { label: "Ders", svg: "/assets/event-defaults/lesson.svg" },
+  SPEAKING_CLUB: { label: "Speaking Club", svg: "/assets/event-defaults/speaking.svg" },
+  GAME: { label: "Oyun", svg: "/assets/event-defaults/game.svg" },
+  FILM: { label: "Film", svg: "/assets/event-defaults/film.svg" },
+};
 
-export function EventCreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useI18n();
+interface EventCreateModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function EventCreateModal({ open, onClose }: EventCreateModalProps) {
   const { addToast } = useToast();
-
-  const currentUser = usePlatformStore((state) => state.currentUser);
-  const users = usePlatformStore((state) => state.users);
-  const classes = usePlatformStore((state) => state.classes);
-  const groups = usePlatformStore((state) => state.groups);
-  const rooms = usePlatformStore((state) => state.speakingRooms);
-  const games = usePlatformStore((state) => state.games);
-  const createEvent = usePlatformStore((state) => state.createEvent);
-
-  const myClasses =
-    currentUser.role === "SUPER_ADMIN"
-      ? classes
-      : classes.filter((classRoom) => classRoom.teacherIds.includes(currentUser.id));
-  const students = visibleStudentsFor(currentUser, users);
-  const studentIds = students.map((student) => student.id);
-  const myGroups =
-    currentUser.role === "SUPER_ADMIN"
-      ? groups
-      : groups.filter(
-          (group) =>
-            group.createdBy === currentUser.id || group.studentIds.some((id) => studentIds.includes(id))
-        );
+  const { data, isSuperAdmin, refresh } = usePlatform();
 
   const [title, setTitle] = React.useState("");
-  const [topic, setTopic] = React.useState<EventTopic>("LESSON");
-  const [delivery, setDelivery] = React.useState<EventDelivery>("GOOGLE_MEET");
-  const [meetLink, setMeetLink] = React.useState("");
-  const [roomId, setRoomId] = React.useState(rooms[0]?.id ?? "");
-  const [gameId, setGameId] = React.useState(games[0]?.id ?? "");
-  const [startTime, setStartTime] = React.useState("Bugün 20:00");
   const [description, setDescription] = React.useState("");
-  const [audience, setAudience] = React.useState<Audience>("CLASS");
-  const [classId, setClassId] = React.useState(myClasses[0]?.id ?? "");
-  const [selectedStudentIds, setSelectedStudentIds] = React.useState<string[]>([]);
-  const [groupId, setGroupId] = React.useState(myGroups[0]?.id ?? "");
-  const [pdfName, setPdfName] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const [topic, setTopic] = React.useState<TopicType>("LESSON");
+  const [delivery, setDelivery] = React.useState<DeliveryType>("GOOGLE_MEET");
+  const [targetLink, setTargetLink] = React.useState("https://meet.google.com/");
+  const [startsAt, setStartsAt] = React.useState(() =>
+    new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 16)
+  );
+  const [audienceScope, setAudienceScope] = React.useState<AudienceScope>("CLASS");
+  const [selectedClassId, setSelectedClassId] = React.useState("");
+  const [selectedGroupId, setSelectedGroupId] = React.useState("");
+  const [selectedStudents, setSelectedStudents] = React.useState<string[]>([]);
+  const [coverUrl, setCoverUrl] = React.useState<string | null>(null);
+  const [homeworkTitle, setHomeworkTitle] = React.useState("");
+  const [homeworkPdf, setHomeworkPdf] = React.useState<{ url: string; name: string } | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
 
-  const reset = () => {
-    setTitle("");
-    setDescription("");
-    setMeetLink("");
-    setStartTime("Bugün 20:00");
-    setError(null);
-    setPdfName(null);
-    setSelectedStudentIds([]);
+  const classes = React.useMemo(() => data?.classes ?? [], [data?.classes]);
+  const groups = React.useMemo(() => data?.groups ?? [], [data?.groups]);
+  const students = data?.visibleStudents || [];
+  const rooms = data?.speakingRooms || [];
+
+  React.useEffect(() => {
+    if (!selectedClassId && classes[0]) setSelectedClassId(classes[0].id);
+    if (!selectedGroupId && groups[0]) setSelectedGroupId(groups[0].id);
+  }, [classes, groups, selectedClassId, selectedGroupId]);
+
+  const handleUpload = async (file: File | null, kind: "image" | "pdf") => {
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("kind", kind);
+    const res = await fetch("/api/uploads", { method: "POST", body: fd });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      addToast(json.error || "Dosya yüklenemedi.", "error");
+      return;
+    }
+    if (kind === "image") {
+      setCoverUrl(json.url);
+      addToast("Kapak fotoğrafı yüklendi.", "success");
+    } else {
+      setHomeworkPdf({ url: json.url, name: json.fileName });
+      if (!homeworkTitle) setHomeworkTitle(json.fileName);
+      addToast("Ödev PDF dosyası eklendi.", "success");
+    }
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    setError(null);
+  const toggleStudent = (id: string) => {
+    setSelectedStudents((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
 
-    if (!title.trim()) {
-      setError(t("events.errorTitle"));
-      return;
-    }
-    if (delivery === "GOOGLE_MEET") {
-      try {
-        const url = new URL(meetLink);
-        if (!["http:", "https:"].includes(url.protocol)) throw new Error("protocol");
-      } catch {
-        setError(t("events.errorLink"));
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !description.trim()) return;
+    setSubmitting(true);
+    try {
+      const resolvedTarget =
+        delivery === "SPEAKING_ROOM"
+          ? targetLink || rooms[0]?.id || "room-coffee"
+          : delivery === "INTERNAL_GAME"
+            ? targetLink || "quiz-battle"
+            : targetLink.trim();
+
+      const res = await fetch("/api/platform/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          title: title.trim(),
+          description: description.trim(),
+          topic,
+          delivery,
+          targetLink: resolvedTarget,
+          coverImageUrl: coverUrl,
+          startsAt,
+          audienceScope,
+          audienceClassId: audienceScope === "CLASS" ? selectedClassId : null,
+          audienceGroupId: audienceScope === "GROUP" ? selectedGroupId : null,
+          audienceStudentIds: audienceScope === "CUSTOM" ? selectedStudents : [],
+          homeworkTitle: homeworkTitle.trim() || null,
+          homeworkPdfUrl: homeworkPdf?.url || null,
+          homeworkPdfName: homeworkPdf?.name || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        addToast(json.error || "Etkinlik oluşturulamadı.", "error");
         return;
       }
+      addToast("Etkinlik başarıyla oluşturuldu!", "success");
+      setTitle("");
+      setDescription("");
+      setCoverUrl(null);
+      setHomeworkTitle("");
+      setHomeworkPdf(null);
+      setSelectedStudents([]);
+      await refresh();
+      onClose();
+    } finally {
+      setSubmitting(false);
     }
-    if (audience === "CLASS" && !classId) {
-      setError(t("events.errorAudience"));
-      return;
-    }
-    if (audience === "STUDENTS" && selectedStudentIds.length === 0) {
-      setError(t("events.errorStudents"));
-      return;
-    }
-    if (audience === "GROUP" && !groupId) {
-      setError(t("events.errorGroup"));
-      return;
-    }
-
-    const group = myGroups.find((candidate) => candidate.id === groupId);
-    const allowedClassIds = audience === "CLASS" ? [classId] : undefined;
-    const allowedStudentIds =
-      audience === "STUDENTS"
-        ? selectedStudentIds
-        : audience === "GROUP"
-          ? group?.studentIds
-          : undefined;
-
-    createEvent({
-      title: title.trim(),
-      topic,
-      delivery,
-      description: description.trim() || t("events.defaultDescription"),
-      startTime,
-      meetLink: delivery === "GOOGLE_MEET" ? meetLink : undefined,
-      speakingRoomId: delivery === "SPEAKING_ROOM" ? roomId : undefined,
-      gameId: delivery === "IN_APP_GAME" ? gameId : undefined,
-      allowedClassIds,
-      allowedStudentIds,
-      homework: pdfName
-        ? { id: `pdf-${Date.now()}`, name: pdfName, url: "#", size: "PDF" }
-        : undefined,
-    });
-
-    addToast(t("events.createdToast"), "success", t("events.createdToastTitle"));
-    reset();
-    onClose();
   };
 
   return (
-    <Modal isOpen={open} onClose={onClose} title={t("events.createTitle")} description={t("events.createSubtitle")}>
-      <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+    <Modal isOpen={open} onClose={onClose} title="Yeni Etkinlik Oluştur">
+      <form onSubmit={handleSubmit} className="space-y-3.5 max-h-[75vh] overflow-y-auto pr-1">
+        {/* Topic selector with 4 unique default SVGs */}
         <div>
-          <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-            {t("events.fieldTitle")}
+          <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-200">
+            Konu Seçimi (Zorunlu — Varsayılan SVG Kapak)
           </label>
-          <input
-            required
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder={t("events.fieldTitlePlaceholder")}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-primary-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-            {t("events.fieldTopic")}
-          </label>
-          <div className="grid grid-cols-2 gap-1.5">
-            {TOPICS.map((item) => (
+          <div className="grid grid-cols-2 gap-2">
+            {(Object.keys(TOPIC_META) as TopicType[]).map((key) => (
               <button
-                key={item}
+                key={key}
                 type="button"
-                onClick={() => setTopic(item)}
-                className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition ${
-                  topic === item
-                    ? "border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300"
-                    : "border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                onClick={() => setTopic(key)}
+                className={`overflow-hidden rounded-xl border text-left transition ${
+                  topic === key
+                    ? "border-primary-500 ring-2 ring-primary-500/20"
+                    : "border-slate-200 dark:border-slate-700"
                 }`}
               >
-                {t(`events.topic.${item}`)}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={TOPIC_META[key].svg} alt={TOPIC_META[key].label} className="h-14 w-full object-cover" />
+                <p className="px-2 py-1 text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                  {TOPIC_META[key].label}
+                </p>
               </button>
             ))}
           </div>
-          <p className="mt-1 text-[10px] text-slate-400">{t("events.topicHint")}</p>
         </div>
 
+        <Input label="Etkinlik Başlığı" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="B1 Speaking & Grammar Workshop" required />
+
         <div>
-          <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-            {t("events.fieldDelivery")}
-          </label>
-          <select
-            value={delivery}
-            onChange={(event) => setDelivery(event.target.value as EventDelivery)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-          >
-            {DELIVERIES.map((item) => (
-              <option key={item} value={item}>
-                {t(`events.delivery.${item}`)}
-              </option>
-            ))}
-          </select>
+          <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Açıklama</label>
+          <textarea
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            required
+            placeholder="Ders içeriği ve hedefleri..."
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+          />
+        </div>
+
+        {/* Delivery & Required Link */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {([
+            ["GOOGLE_MEET", "Google Meet"],
+            ["SPEAKING_ROOM", "Speaking Odası"],
+            ["INTERNAL_GAME", "Uygulama Oyunu"],
+          ] as const).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => {
+                setDelivery(val);
+                if (val === "GOOGLE_MEET") setTargetLink("https://meet.google.com/");
+                else if (val === "SPEAKING_ROOM") setTargetLink(rooms[0]?.id || "room-coffee");
+                else setTargetLink("quiz-battle");
+              }}
+              className={`rounded-xl border px-2 py-2 text-[11px] font-semibold ${
+                delivery === val
+                  ? "border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300"
+                  : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {delivery === "GOOGLE_MEET" ? (
-          <div>
-            <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-              {t("events.fieldLink")}
-            </label>
-            <input
-              required
-              type="url"
-              value={meetLink}
-              onChange={(event) => setMeetLink(event.target.value)}
-              placeholder="https://meet.google.com/..."
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
-          </div>
-        ) : null}
-
-        {delivery === "SPEAKING_ROOM" ? (
-          <div>
-            <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-              {t("events.fieldRoom")}
-            </label>
-            <select
-              value={roomId}
-              onChange={(event) => setRoomId(event.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            >
-              {rooms.map((room) => (
-                <option key={room.id} value={room.id}>
-                  {room.title}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-
-        {delivery === "IN_APP_GAME" ? (
-          <div>
-            <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-              {t("events.fieldGame")}
-            </label>
-            <select
-              value={gameId}
-              onChange={(event) => setGameId(event.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            >
-              {games.map((game) => (
-                <option key={game.id} value={game.id}>
-                  {game.title}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-
-        <div>
-          <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-            {t("events.fieldStart")}
-          </label>
-          <input
+          <Input
+            label="Google Meet Linki (Zorunlu)"
+            value={targetLink}
+            onChange={(e) => setTargetLink(e.target.value)}
+            placeholder="https://meet.google.com/abc-defg-hij"
             required
-            value={startTime}
-            onChange={(event) => setStartTime(event.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
           />
-        </div>
+        ) : delivery === "SPEAKING_ROOM" ? (
+          <div>
+            <label className="mb-1 block text-xs font-semibold">Hedef Speaking Odası</label>
+            <select
+              value={targetLink}
+              onChange={(e) => setTargetLink(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+            >
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title} ({r.level})
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div>
+            <label className="mb-1 block text-xs font-semibold">Hedef Oyun</label>
+            <select
+              value={targetLink}
+              onChange={(e) => setTargetLink(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+            >
+              <option value="quiz-battle">Quiz Battle — Simple Past</option>
+              <option value="word-match">Word Match — Phrasal Verbs</option>
+              <option value="sentence-builder">Sentence Builder</option>
+              <option value="listening-challenge">Listening Challenge</option>
+              <option value="speed-spelling">Speed Spelling</option>
+            </select>
+          </div>
+        )}
 
-        <div>
-          <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-            {t("events.fieldAudience")}
+        <Input label="Başlangıç Zamanı" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} required />
+
+        {/* Audience Targeting: Class / Group / Specific Hand-Picked Students / All */}
+        <div className="space-y-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
+          <label className="block text-xs font-bold text-slate-800 dark:text-slate-100">
+            Hedef Kitle (Sınıf, Grup veya Özel Öğrenci Seçimi)
           </label>
-          <div className="mb-1.5 grid grid-cols-3 gap-1.5">
-            {(["CLASS", "STUDENTS", "GROUP"] as Audience[]).map((item) => (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {([
+              ["CLASS", "Sınıf"],
+              ["GROUP", "Grup"],
+              ["CUSTOM", "Özel Öğrenciler"],
+              ...(isSuperAdmin ? ([["ALL", "Tüm Öğrenciler"]] as const) : []),
+            ] as const).map(([val, label]) => (
               <button
-                key={item}
+                key={val}
                 type="button"
-                onClick={() => setAudience(item)}
-                className={`rounded-lg border px-1 py-1.5 text-[10px] font-semibold ${
-                  audience === item
+                onClick={() => setAudienceScope(val)}
+                className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold ${
+                  audienceScope === val
                     ? "border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300"
-                    : "border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"
+                    : "border-slate-200 text-slate-600 dark:border-slate-700"
                 }`}
               >
-                {t(`events.audience.${item}`)}
+                {label}
               </button>
             ))}
           </div>
 
-          {audience === "CLASS" ? (
+          {audienceScope === "CLASS" ? (
             <select
-              value={classId}
-              onChange={(event) => setClassId(event.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
             >
-              {myClasses.map((classRoom) => (
-                <option key={classRoom.id} value={classRoom.id}>
-                  {classRoom.name} ({classRoom.studentIds.length})
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.studentIds.length} öğrenci)
                 </option>
               ))}
             </select>
-          ) : null}
-
-          {audience === "GROUP" ? (
+          ) : audienceScope === "GROUP" ? (
             <select
-              value={groupId}
-              onChange={(event) => setGroupId(event.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              value={selectedGroupId}
+              onChange={(e) => setSelectedGroupId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
             >
-              {myGroups.map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name} ({group.studentIds.length})
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} ({g.memberIds.length} üye)
                 </option>
               ))}
             </select>
-          ) : null}
-
-          {audience === "STUDENTS" ? (
-            <div className="max-h-32 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-              {students.map((student) => (
-                <label key={student.id} className="flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-200">
+          ) : audienceScope === "CUSTOM" ? (
+            <div className="max-h-32 space-y-1 overflow-y-auto rounded-xl bg-slate-50 p-2 dark:bg-slate-950">
+              {students.map((st) => (
+                <label key={st.id} className="flex items-center gap-2 text-xs">
                   <input
                     type="checkbox"
-                    checked={selectedStudentIds.includes(student.id)}
-                    onChange={(event) =>
-                      setSelectedStudentIds((current) =>
-                        event.target.checked
-                          ? [...current, student.id]
-                          : current.filter((id) => id !== student.id)
-                      )
-                    }
+                    checked={selectedStudents.includes(st.id)}
+                    onChange={() => toggleStudent(st.id)}
                   />
-                  <span>{student.name}</span>
-                  <span className="text-slate-400">({student.targetLevel})</span>
+                  <span>{st.name}</span>
+                  <span className="text-[10px] text-slate-400">({st.targetLevel})</span>
                 </label>
               ))}
             </div>
           ) : null}
-          <p className="mt-1 text-[10px] text-slate-400">{t("events.audienceHint")}</p>
         </div>
 
-        <div>
-          <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-            {t("events.fieldDescription")}
+        {/* Optional Cover Image & Optional Homework PDF */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300">
+            <ImageIcon className="h-4 w-4 text-primary-500" />
+            <span>{coverUrl ? "Kapak Yüklendi ✓" : "Kapak Fotoğrafı (Opsiyonel)"}</span>
+            <input type="file" accept="image/*" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0] ?? null, "image")} />
           </label>
-          <textarea
-            rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder={t("events.fieldDescriptionPlaceholder")}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-          />
-        </div>
 
-        <div className="rounded-xl border border-dashed border-slate-300 p-2.5 dark:border-slate-700">
-          <label className="mb-1 flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
-            <Upload className="h-3.5 w-3.5" />
-            {t("events.fieldHomework")}
+          <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300">
+            <FileText className="h-4 w-4 text-rose-500" />
+            <span>{homeworkPdf ? homeworkPdf.name : "Ödev PDF Ekle (Opsiyonel)"}</span>
+            <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0] ?? null, "pdf")} />
           </label>
-          <input
-            type="file"
-            accept="application/pdf"
-            onChange={(event) => setPdfName(event.target.files?.[0]?.name ?? null)}
-            className="block w-full text-[10px] text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-primary-50 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-300"
-          />
-          {pdfName ? (
-            <p className="mt-1 flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400">
-              <FileText className="h-3 w-3" />
-              {pdfName}
-            </p>
-          ) : null}
         </div>
 
-        {error ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-2.5 py-2 text-[11px] font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
-            {error}
-          </p>
+        {homeworkPdf ? (
+          <Input
+            label="Ödev Başlığı"
+            value={homeworkTitle}
+            onChange={(e) => setHomeworkTitle(e.target.value)}
+            placeholder="Ders Ödevi PDF"
+          />
         ) : null}
 
-        <div className="flex gap-2 pt-1">
-          <Button type="button" variant="outline" className="flex-1" onClick={onClose}>
-            {t("common.cancel")}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            İptal
           </Button>
-          <Button type="submit" className="flex-1 gap-1">
-            <Plus className="h-4 w-4" />
-            {t("events.publish")}
+          <Button type="submit" size="sm" disabled={submitting} className="gap-1">
+            <Upload className="h-3.5 w-3.5" />
+            {submitting ? "Oluşturuluyor..." : "Etkinliği Yayınla"}
           </Button>
         </div>
       </form>

@@ -1,317 +1,350 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import {
-  BadgeCheck,
+  Award,
+  CalendarCheck,
   Camera,
-  ChevronRight,
   Flame,
   Gamepad2,
+  Globe,
+  Loader2,
   LogOut,
-  Settings,
-  ShieldCheck,
-  Sparkles,
+  Save,
+  Shield,
   Target,
-  Trophy,
-  Users,
 } from "lucide-react";
-import { Avatar, Badge, Button, Card, useToast } from "@/components/ui";
-import { useI18n } from "@/lib/i18n";
-import { usePlatformStore } from "@/stores/platform-store";
-import { gameStatsFor, isEventVisibleTo } from "@/lib/platform/selectors";
-import type { CefrLevel } from "@/types/platform";
+import { Badge, Button, Card, CardContent, Input, useToast } from "@/components/ui";
+import { usePlatform } from "@/lib/platform/platform-context";
 
-const LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 
 export default function ProfilePage() {
-  const { t } = useI18n();
   const { addToast } = useToast();
+  const { data, loading, refresh, logout } = usePlatform();
 
-  const currentUser = usePlatformStore((state) => state.currentUser);
-  const events = usePlatformStore((state) => state.events);
-  const results = usePlatformStore((state) => state.gameResults);
-  const updateProfile = usePlatformStore((state) => state.updateProfile);
-  const fileRef = React.useRef<HTMLInputElement | null>(null);
+  const [name, setName] = React.useState("");
+  const [targetLevel, setTargetLevel] = React.useState("B1");
+  const [targetLanguage, setTargetLanguage] = React.useState("İngilizce (Genel & İş)");
+  const [threeMonthGoal, setThreeMonthGoal] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
 
-  const [level, setLevel] = React.useState<CefrLevel>(currentUser.targetLevel);
-  const [language, setLanguage] = React.useState(currentUser.targetLanguage);
-  const [goal, setGoal] = React.useState(currentUser.threeMonthGoal);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
-    setLevel(currentUser.targetLevel);
-    setLanguage(currentUser.targetLanguage);
-    setGoal(currentUser.threeMonthGoal);
-  }, [currentUser]);
+    if (!data?.user) return;
+    setName(data.user.name);
+    setTargetLevel(data.user.targetLevel || "B1");
+    setTargetLanguage(data.user.targetLanguage || "İngilizce");
+    setThreeMonthGoal(data.user.threeMonthGoal || "");
+  }, [data?.user]);
 
-  const stats = gameStatsFor(results, currentUser.id);
-  const attendedEvents = events.filter((event) => isEventVisibleTo(currentUser, event));
-  const isStaff = currentUser.role === "TEACHER" || currentUser.role === "SUPER_ADMIN";
+  if (loading || !data) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
+      </div>
+    );
+  }
 
-  const save = () => {
-    updateProfile({ targetLevel: level, targetLanguage: language, threeMonthGoal: goal.trim() });
-    addToast(t("profile.savedToast"), "success", t("profile.title"));
-  };
+  const { user, events, myGameResults } = data;
+  const attendedEvents = events.filter((e) => e.attended);
+  const avgAccuracy =
+    myGameResults.length > 0
+      ? Math.round(
+          myGameResults.reduce((acc, r) => acc + r.accuracyPct, 0) / myGameResults.length
+        )
+      : 0;
 
-  const pickAvatar = (file: File | null) => {
+  const initials = user.name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((x) => x[0]?.toUpperCase() || "")
+    .join("");
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    updateProfile({ avatarUrl: URL.createObjectURL(file) });
+
+    setUploadingAvatar(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("kind", "image");
+      const upRes = await fetch("/api/uploads", { method: "POST", body: fd });
+      const upJson = await upRes.json();
+      if (!upRes.ok) {
+        addToast(upJson.error || "Fotoğraf yüklenemedi.", "error");
+        return;
+      }
+
+      const patchRes = await fetch("/api/platform/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: upJson.url }),
+      });
+      if (!patchRes.ok) {
+        addToast("Profil fotoğrafı kaydedilemedi.", "error");
+        return;
+      }
+      addToast("Profil fotoğrafınız güncellendi.", "success");
+      await refresh();
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
-  const badges = [
-    { key: "firstSpeaking", icon: Users, earned: true, tone: "text-emerald-600 dark:text-emerald-400" },
-    { key: "streak5", icon: Flame, earned: true, tone: "text-amber-600 dark:text-amber-400" },
-    { key: "quizMaster", icon: Trophy, earned: stats.accuracy >= 70, tone: "text-primary-600 dark:text-primary-400" },
-    { key: "goalSetter", icon: Target, earned: currentUser.threeMonthGoal.length > 0, tone: "text-indigo-600 dark:text-indigo-400" },
-  ];
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/platform/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          targetLevel,
+          targetLanguage,
+          threeMonthGoal,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        addToast(err.error || "Profil güncellenemedi.", "error");
+        return;
+      }
+      addToast("Profil bilgileriniz kaydedildi.", "success");
+      await refresh();
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <div className="space-y-4">
-      {/* Identity card */}
-      <Card className="relative overflow-hidden p-4">
-        <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-r from-primary-600 via-indigo-500 to-emerald-500 opacity-90" />
-        <div className="relative flex items-end gap-3 pt-10">
-          <div className="relative">
-            <Avatar src={currentUser.avatarUrl} fallback={currentUser.name} size="lg" isOnline />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white text-slate-600 shadow ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700"
-              aria-label={t("profile.changePhoto")}
-            >
-              <Camera className="h-3 w-3" />
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(event) => pickAvatar(event.target.files?.[0] ?? null)}
-            />
-          </div>
-          <div className="min-w-0 flex-1 pb-0.5">
-            <h1 className="truncate text-base font-bold text-slate-900 dark:text-white">{currentUser.name}</h1>
-            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{currentUser.email}</p>
-          </div>
-          <Badge variant={currentUser.role === "SUPER_ADMIN" ? "default" : "success"} className="mb-0.5 shrink-0">
-            {currentUser.role === "SUPER_ADMIN" ? "SuperAdmin" : currentUser.role === "TEACHER" ? "Öğretmen" : "Öğrenci"}
-          </Badge>
-        </div>
-
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <div className="rounded-xl bg-slate-50 p-2 text-center dark:bg-slate-800/70">
-            <p className="text-[9px] uppercase tracking-wide text-slate-500 dark:text-slate-400">{t("profile.streak")}</p>
-            <p className="text-sm font-black text-amber-600 dark:text-amber-400">5 🔥</p>
-          </div>
-          <div className="rounded-xl bg-slate-50 p-2 text-center dark:bg-slate-800/70">
-            <p className="text-[9px] uppercase tracking-wide text-slate-500 dark:text-slate-400">{t("profile.accuracy")}</p>
-            <p className="text-sm font-black text-primary-600 dark:text-primary-400">{stats.accuracy}%</p>
-          </div>
-          <div className="rounded-xl bg-slate-50 p-2 text-center dark:bg-slate-800/70">
-            <p className="text-[9px] uppercase tracking-wide text-slate-500 dark:text-slate-400">{t("profile.events")}</p>
-            <p className="text-sm font-black text-slate-900 dark:text-white">{attendedEvents.length}</p>
-          </div>
-        </div>
-      </Card>
-
-      {/* Goals */}
-      <Card className="space-y-3 p-3.5">
-        <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-            <Target className="h-4 w-4 text-primary-600 dark:text-primary-400" />
-            {t("profile.goals")}
-          </h2>
-          <Badge variant="outline">{t("profile.firstThreeMonths")}</Badge>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {t("profile.targetLanguage")}
-          </label>
-          <input
-            value={language}
-            onChange={(event) => setLanguage(event.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {t("profile.targetLevel")}
-          </label>
-          <div className="flex gap-1.5">
-            {LEVELS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setLevel(item)}
-                className={`flex-1 rounded-lg border py-1 text-[10px] font-bold transition ${
-                  level === item
-                    ? "border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300"
-                    : "border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"
-                }`}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {t("profile.threeMonthGoal")}
-          </label>
-          <textarea
-            rows={2}
-            value={goal}
-            onChange={(event) => setGoal(event.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          />
-        </div>
-
-        <Button className="w-full" onClick={save}>
-          {t("common.save")}
-        </Button>
-      </Card>
-
-      {/* Badges */}
-      <section className="space-y-2">
-        <h2 className="px-1 text-sm font-bold text-slate-900 dark:text-white">{t("profile.badges")}</h2>
-        <div className="grid grid-cols-2 gap-2">
-          {badges.map((badge) => {
-            const Icon = badge.icon;
-            return (
-              <Card
-                key={badge.key}
-                className={`flex items-center gap-2 p-2.5 ${badge.earned ? "" : "opacity-40"}`}
-              >
-                <span className={`flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 ${badge.tone}`}>
-                  <Icon className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-[10px] font-bold text-slate-800 dark:text-slate-100">
-                    {t(`profile.badge.${badge.key}`)}
-                  </p>
-                  <p className="text-[9px] text-slate-400">{badge.earned ? t("profile.earned") : t("profile.locked")}</p>
-                </div>
-                {badge.earned ? <BadgeCheck className="ml-auto h-3.5 w-3.5 shrink-0 text-emerald-500" /> : null}
-              </Card>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Attended events */}
-      <section className="space-y-2">
-        <h2 className="px-1 text-sm font-bold text-slate-900 dark:text-white">{t("profile.attendedEvents")}</h2>
-        <Card className="divide-y divide-slate-100 p-0 dark:divide-slate-800">
-          {attendedEvents.slice(0, 4).map((event) => (
-            <div key={event.id} className="flex items-center justify-between gap-2 px-3 py-2">
-              <div className="min-w-0">
-                <p className="truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">{event.title}</p>
-                <p className="text-[9px] text-slate-400">{event.startTime}</p>
+    <div className="space-y-6">
+      {/* Social-Media Style Profile Header Card */}
+      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="h-28 bg-gradient-to-r from-brand-600 via-indigo-600 to-violet-600 sm:h-36" />
+        <div className="px-5 pb-6 sm:px-8">
+          <div className="-mt-12 flex flex-col gap-4 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex items-end gap-4">
+              <div className="relative">
+                {user.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="h-24 w-24 rounded-full border-4 border-white object-cover shadow-md dark:border-slate-900 sm:h-28 sm:w-28"
+                  />
+                ) : (
+                  <div className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-brand-600 text-2xl font-bold text-white shadow-md dark:border-slate-900 sm:h-28 sm:w-28">
+                    {initials}
+                  </div>
+                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={handleAvatarUpload}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="absolute bottom-1 right-1 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-white shadow-md transition hover:bg-brand-600 dark:bg-white dark:text-slate-900"
+                  title="Profil fotoğrafını değiştir"
+                  aria-label="Profil fotoğrafını değiştir"
+                >
+                  {uploadingAvatar ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Camera className="h-4 w-4" />
+                  )}
+                </button>
               </div>
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+
+              <div className="pb-1">
+                <h1 className="text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
+                  {user.name}
+                </h1>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {user.roles.map((r) => (
+                    <Badge key={r} variant={r === "SUPER_ADMIN" ? "danger" : "default"}>
+                      <Shield className="mr-1 h-3 w-3" />
+                      {r}
+                    </Badge>
+                  ))}
+                  <Badge variant="success">Hedef: {user.targetLevel}</Badge>
+                </div>
+              </div>
             </div>
-          ))}
-          {attendedEvents.length === 0 ? (
-            <p className="px-3 py-4 text-center text-[11px] text-slate-400">{t("profile.noEvents")}</p>
-          ) : null}
+
+            <Button variant="outline" size="sm" onClick={() => void logout()} className="gap-2">
+              <LogOut className="h-4 w-4" />
+              Güvenli Çıkış
+            </Button>
+          </div>
+
+          {/* Quick Stats Row */}
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+                <Flame className="h-4 w-4 text-orange-500" />
+                Seri
+              </div>
+              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                {user.streakDays} gün
+              </p>
+            </div>
+            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+                <CalendarCheck className="h-4 w-4 text-brand-500" />
+                Katıldığı Etkinlik
+              </div>
+              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                {attendedEvents.length}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+                <Gamepad2 className="h-4 w-4 text-violet-500" />
+                Oyun Oturumu
+              </div>
+              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                {myGameResults.length}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+                <Award className="h-4 w-4 text-emerald-500" />
+                Ort. Doğruluk
+              </div>
+              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                %{avgAccuracy}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Grid */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Editable Goals & Preferences */}
+        <Card className="lg:col-span-2">
+          <CardContent className="p-6">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
+              <Target className="h-5 w-5 text-brand-600" />
+              Öğrenme Hedeflerim & Profil Ayarları
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Hedef seviyeniz ve ilk 3 aylık hedefiniz öğretmenlerinizin size uygun içerik önermesine
+              yardımcı olur.
+            </p>
+
+            <form onSubmit={handleSaveProfile} className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  label="Ad Soyad"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Hedef Seviye (CEFR)
+                  </label>
+                  <select
+                    value={targetLevel}
+                    onChange={(e) => setTargetLevel(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  >
+                    {LEVELS.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <Globe className="h-3.5 w-3.5 text-brand-500" />
+                  Öğrenilmek İstenen Dil / Alan
+                </label>
+                <input
+                  type="text"
+                  value={targetLanguage}
+                  onChange={(e) => setTargetLanguage(e.target.value)}
+                  placeholder="Örn: İngilizce (İş & IELTS Speaking)"
+                  className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  İlk 3 Ayda Ulaşmak İstediğim Hedef
+                </label>
+                <textarea
+                  rows={3}
+                  value={threeMonthGoal}
+                  onChange={(e) => setThreeMonthGoal(e.target.value)}
+                  placeholder="Örn: Toplantılarda akıcı İngilizce konuşmak ve B2 seviyesine çıkmak."
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" isLoading={saving} disabled={saving}>
+                  <Save className="mr-1.5 h-4 w-4" />
+                  Değişiklikleri Kaydet
+                </Button>
+              </div>
+            </form>
+          </CardContent>
         </Card>
-      </section>
 
-      {/* Quick links */}
-      <section className="space-y-1.5">
-        <h2 className="px-1 text-sm font-bold text-slate-900 dark:text-white">{t("profile.settings")}</h2>
+        {/* Attended Events */}
+        <Card>
+          <CardContent className="p-6">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
+              <CalendarCheck className="h-5 w-5 text-emerald-600" />
+              Katıldığım Etkinlikler
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Veritabanına kaydedilmiş etkinlik geçmişiniz
+            </p>
 
-        <Link href="/settings/sessions" className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-          <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-            <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            {t("profile.security")}
-          </span>
-          <ChevronRight className="h-4 w-4 text-slate-400" />
-        </Link>
-
-        <Link href="/auth/mfa" className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-          <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-            <Settings className="h-4 w-4 text-slate-500" />
-            {t("profile.mfa")}
-          </span>
-          <ChevronRight className="h-4 w-4 text-slate-400" />
-        </Link>
-
-        <Link href="/settings/privacy" className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-          <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-            <ShieldCheck className="h-4 w-4 text-indigo-500" />
-            KVKK / GDPR Gizlilik & Veri İndirme
-          </span>
-          <ChevronRight className="h-4 w-4 text-slate-400" />
-        </Link>
-
-        <Link href="/feedback" className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-          <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-            <Sparkles className="h-4 w-4 text-amber-500" />
-            Geri Bildirim Gönder
-          </span>
-          <ChevronRight className="h-4 w-4 text-slate-400" />
-        </Link>
-
-        {isStaff ? (
-          <>
-            <Link href="/teacher/classes" className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-              <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                <Users className="h-4 w-4 text-primary-600 dark:text-primary-400" />
-                {t("profile.myClasses")}
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
-            </Link>
-            <Link href="/games" className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-              <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                <Gamepad2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                {t("profile.classMetrics")}
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
-            </Link>
-          </>
-        ) : null}
-
-        {currentUser.role === "SUPER_ADMIN" ? (
-          <>
-            <Link href="/admin/dashboard" className="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 dark:border-indigo-900 dark:bg-indigo-950/50">
-              <span className="flex items-center gap-2 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-                <ShieldCheck className="h-4 w-4" />
-                {t("profile.adminDashboard")}
-              </span>
-              <ChevronRight className="h-4 w-4 text-indigo-400" />
-            </Link>
-            <Link href="/admin/users" className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-              <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                <Users className="h-4 w-4 text-slate-500" />
-                {t("profile.userManagement")}
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
-            </Link>
-            <Link href="/admin/permissions" className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-              <span className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                <Settings className="h-4 w-4 text-slate-500" />
-                {t("profile.permissions")}
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
-            </Link>
-          </>
-        ) : null}
-
-        <Link
-          href="/login"
-          className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 dark:border-rose-900 dark:bg-rose-950/40"
-        >
-          <span className="flex items-center gap-2 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-            <LogOut className="h-4 w-4" />
-            {t("profile.logout")}
-          </span>
-          <ChevronRight className="h-4 w-4 text-rose-300" />
-        </Link>
-      </section>
+            <div className="mt-4 space-y-2.5">
+              {attendedEvents.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500 dark:bg-slate-800/50">
+                  Henüz bir etkinliğe katılmadınız. Etkinlikler sekmesinden hemen katılabilirsiniz.
+                </p>
+              ) : (
+                attendedEvents.map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="rounded-xl border border-slate-200/80 p-3 dark:border-slate-800"
+                  >
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {evt.title}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
+                      <span>{evt.creatorName}</span>
+                      <Badge variant="outline">{evt.topic}</Badge>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

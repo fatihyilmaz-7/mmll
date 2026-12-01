@@ -1,147 +1,109 @@
 "use client";
 
-import { useState } from "react";
-import { z } from "zod";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-
-const loginSchema = z.object({
-  email: z.string().email("Geçerli bir e-posta adresi giriniz."),
-  password: z.string().min(1, "Şifre zorunludur."),
-});
-
-type LoginForm = z.infer<typeof loginSchema>;
+import * as React from "react";
+import Link from "next/link";
+import { Lock, Mail, ShieldCheck, ArrowRight } from "lucide-react";
+import { Button, Card, Input } from "@/components/ui";
 
 export default function LoginPage() {
-  const [form, setForm] = useState<LoginForm>({ email: "", password: "" });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const handleChange = (name: keyof LoginForm, value: string) => {
-    setForm((prev) => ({ ...prev, [name]: value }));
-    const error = validateField(name, value);
-    if (error) {
-      setErrors((prev) => ({ ...prev, [name]: error }));
-    } else {
-      setErrors((prev) => {
-        const next = { ...prev };
-        delete next[name];
-        return next;
-      });
-    }
-  };
-
-  const validateField = (name: keyof LoginForm, value: string) => {
-    try {
-      loginSchema.shape[name].parse(value);
-      return null;
-    } catch (err: any) {
-      return err.errors?.[0]?.message || "Geçersiz değer";
-    }
-  };
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrors({});
-    setServerError(null);
-
-    const parsed = loginSchema.safeParse(form);
-    if (!parsed.success) {
-      const fieldErrors = parsed.error.flatten().fieldErrors;
-      setErrors(
-        Object.fromEntries(
-          Object.entries(fieldErrors).map(([key, val]) => [key, val?.[0] || ""])
-        )
-      );
-      return;
-    }
-
+    setError(null);
     setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: form.email, password: form.password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
-
       const data = await res.json().catch(() => ({}));
-
       if (!res.ok) {
-        setServerError(data.error || `Giriş başarısız (HTTP ${res.status})`);
+        setError(data.error || "E-posta veya şifre hatalı.");
         return;
       }
-
-      window.location.href = "/dashboard";
-    } catch (err) {
-      setServerError("Sunucuya bağlanılamadı. Lütfen tekrar deneyiniz.");
+      window.location.href = "/";
+    } catch {
+      setError("Sunucuya bağlanılamadı. Lütfen tekrar deneyin.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Card className="w-full max-w-md mx-auto mt-10 p-6">
-      <CardHeader>
-        <CardTitle>Giriş Yapın</CardTitle>
-        <CardDescription>
-          LangRoom hesabınıza giriş yaparak derslerinize devam edin.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <div className="w-full max-w-md space-y-5">
+      <div className="text-center space-y-2">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 to-indigo-500 text-xl font-black text-white shadow-lg shadow-primary-600/25">
+          LR
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          LangRoom Platformu
+        </h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Canlı Speaking Club, ders etkinlikleri ve interaktif İngilizce eğitimi
+        </p>
+      </div>
+
+      <Card className="p-6 shadow-xl border-slate-200/80 dark:border-slate-800">
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
-            label="E-posta"
+            label="E-posta Adresi"
             type="email"
-            value={form.email}
-            onChange={(e) => handleChange("email", e.target.value)}
-            error={errors.email}
-            placeholder="name@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="ornek@langroom.app"
+            autoComplete="email"
             required
           />
-
           <Input
             label="Şifre"
             type="password"
-            value={form.password}
-            onChange={(e) => handleChange("password", e.target.value)}
-            error={errors.password}
-            placeholder="••••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+            autoComplete="current-password"
             required
           />
 
-          {serverError && (
-            <p className="text-xs text-danger-500 text-center">{serverError}</p>
-          )}
+          {error ? (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">
+              {error}
+            </div>
+          ) : null}
 
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            isLoading={loading}
-            disabled={loading}
-            className="w-full"
-          >
-            Giriş Yap
+          <Button type="submit" size="lg" isLoading={loading} disabled={loading} className="w-full gap-1.5">
+            Güvenli Giriş Yap
+            <ArrowRight className="h-4 w-4" />
           </Button>
         </form>
-      </CardContent>
-      <CardFooter className="flex flex-col gap-2">
-        <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
-          Henüz bir hesabınız yok mu?
-          <a href="/register" className="text-primary-600 dark:text-primary-400 font-medium underline underline-offset-2 hover:text-primary-700">
-            Kayıt olun
-          </a>
-        </p>
-      </CardFooter>
-    </Card>
+
+        <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
+          <Link href="/auth/forgot-password" className="hover:text-primary-600 hover:underline">
+            Şifremi unuttum
+          </Link>
+          <Link href="/register" className="font-semibold text-primary-600 hover:underline dark:text-primary-400">
+            Hesap Oluştur →
+          </Link>
+        </div>
+
+        <div className="mt-5 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+          <span>Scrypt şifreleme, HttpOnly oturum çerezi ve kaba kuvvet koruması aktiftir.</span>
+        </div>
+      </Card>
+
+      <div className="flex items-center justify-center gap-4 text-[11px] text-slate-400">
+        <span className="inline-flex items-center gap-1">
+          <Lock className="h-3 w-3" /> TLS / HttpOnly
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Mail className="h-3 w-3" /> RBAC & Scope Korumalı
+        </span>
+      </div>
+    </div>
   );
 }

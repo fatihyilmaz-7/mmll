@@ -3,140 +3,241 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
+  Calendar,
+  Loader2,
+  Shield,
+  Users,
+} from "lucide-react";
+import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { BookOpen, GraduationCap, Target, TrendingUp, Users } from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui";
-import { usePlatformStore } from "@/stores/platform-store";
-import { gameStatsFor, visibleStudentsFor } from "@/lib/platform/selectors";
+import { Badge, Button, Card, CardContent } from "@/components/ui";
+import { usePlatform } from "@/lib/platform/platform-context";
 
 export default function TeacherDashboardPage() {
-  const currentUser = usePlatformStore((s) => s.currentUser);
-  const users = usePlatformStore((s) => s.users);
-  const classes = usePlatformStore((s) => s.classes);
-  const results = usePlatformStore((s) => s.gameResults);
-  const [mounted, setMounted] = React.useState(false);
+  const { data, loading, isStaff, isSuperAdmin } = usePlatform();
 
-  React.useEffect(() => setMounted(true), []);
+  if (loading || !data) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
+      </div>
+    );
+  }
 
-  const scopedStudents = visibleStudentsFor(currentUser, users);
-  const studentMetrics = scopedStudents.map((student) => {
-    const stats = gameStatsFor(results, student.id);
-    return {
-      id: student.id,
-      name: student.name,
-      shortName: student.name.split(" ")[0],
-      accuracy: stats.accuracy,
-      attempts: stats.attempts,
-      minutes: stats.totalMinutes,
-    };
-  });
+  if (!isStaff) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+          <Shield className="h-10 w-10 text-rose-500" />
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Yetkisiz Erişim</h1>
+          <p className="text-sm text-slate-500">
+            Öğretmen paneli yalnızca öğretmen ve SuperAdmin hesapları için açıktır.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const { classes, visibleStudents, staffGameResults, speakingRooms, permissions, events } = data;
+  const spamList = speakingRooms.flatMap((r) =>
+    r.spamReports.map((sr) => ({ ...sr, roomTitle: r.title }))
+  );
 
   const avgAccuracy =
-    studentMetrics.length > 0
-      ? Math.round(studentMetrics.reduce((s, m) => s + m.accuracy, 0) / studentMetrics.length)
+    staffGameResults.length > 0
+      ? Math.round(
+          staffGameResults.reduce((sum, g) => sum + g.accuracyPct, 0) / staffGameResults.length
+        )
       : 0;
 
+  const byStudent = new Map<string, { name: string; total: number; sum: number }>();
+  for (const r of staffGameResults) {
+    const cur = byStudent.get(r.userId) || { name: r.userName, total: 0, sum: 0 };
+    cur.total += 1;
+    cur.sum += r.accuracyPct;
+    byStudent.set(r.userId, cur);
+  }
+  const chartData = Array.from(byStudent.values()).map((v) => ({
+    name: v.name.split(" ")[0],
+    accuracy: Math.round(v.sum / v.total),
+  }));
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-1.5 text-lg font-bold text-slate-900 dark:text-white">
-            <GraduationCap className="h-5 w-5 text-primary-600" />
-            Öğretmen Analitik Paneli
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Öğretmen Kontrol Paneli
           </h1>
-          <p className="text-[11px] text-slate-500">
-            Kapsam içi (scope-filtered) sınıf ve öğrenci performans metrikleri
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {isSuperAdmin
+              ? "Hem Öğretmen hem SuperAdmin rolüyle tüm sınıfları ve öğrencileri kesintisiz görüyorsunuz."
+              : `Kendi sınıflarınızdaki öğrencilerin performansı (SuperAdmin yetki profili: ${permissions.profileName}, pencere: ${permissions.metricsWindowDays} gün).`}
           </p>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-2">
           <Link href="/teacher/classes">
-            <Button size="sm" variant="outline">
+            <Button variant="outline" size="sm">
               Sınıflarım
             </Button>
           </Link>
-          <Link href="/teacher/invitations">
-            <Button size="sm">Davetiye</Button>
+          <Link href="/events">
+            <Button variant="primary" size="sm">
+              Etkinlik Yönetimi
+            </Button>
           </Link>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <Card className="p-3">
-          <p className="flex items-center gap-1 text-[10px] text-slate-500">
-            <Users className="h-3 w-3 text-primary-600" /> Öğrencilerim
-          </p>
-          <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{scopedStudents.length}</p>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>Görünür Öğrenci</span>
+              <Users className="h-4 w-4 text-brand-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              {visibleStudents.length}
+            </p>
+          </CardContent>
         </Card>
-        <Card className="p-3">
-          <p className="flex items-center gap-1 text-[10px] text-slate-500">
-            <BookOpen className="h-3 w-3 text-emerald-600" /> Sınıflar
-          </p>
-          <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{classes.length}</p>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>Sınıflarım</span>
+              <BookOpen className="h-4 w-4 text-indigo-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              {classes.length}
+            </p>
+          </CardContent>
         </Card>
-        <Card className="p-3">
-          <p className="flex items-center gap-1 text-[10px] text-slate-500">
-            <Target className="h-3 w-3 text-amber-600" /> Ort. Doğruluk
-          </p>
-          <p className="mt-1 text-xl font-black text-primary-600">{avgAccuracy}%</p>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>Aktif Etkinlik</span>
+              <Calendar className="h-4 w-4 text-emerald-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              {events.length}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>Ort. Oyun Başarısı</span>
+              <BarChart3 className="h-4 w-4 text-violet-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              {permissions.canViewGameMetrics ? `%${avgAccuracy}` : "Kısıtlı"}
+            </p>
+          </CardContent>
         </Card>
       </div>
 
-      <Card className="p-4 space-y-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-          <TrendingUp className="h-4 w-4 text-primary-600" />
-          Öğrenci Bazlı Doğruluk Karşılaştırması
-        </h2>
-        {mounted && studentMetrics.length > 0 ? (
-          <div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={studentMetrics} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="shortName" tick={{ fontSize: 10 }} />
-                <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 10 }} />
-                <Tooltip />
-                <Bar dataKey="accuracy" radius={[6, 6, 0, 0]}>
-                  {studentMetrics.map((m) => (
-                    <Cell
-                      key={m.id}
-                      fill={m.accuracy >= 70 ? "#22C55E" : m.accuracy >= 50 ? "#F59E0B" : "#EF4444"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <p className="py-8 text-center text-xs text-slate-400">Öğrenci metrik verisi bulunmuyor.</p>
-        )}
-      </Card>
+      {permissions.canViewGameMetrics ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardContent className="p-5">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Öğrenci Bazlı Doğruluk (%)
+              </h2>
+              <div className="mt-4 h-60 w-full">
+                {chartData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                    Henüz oyun kaydı yok.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartData}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                      <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
+                      <Tooltip />
+                      <Bar dataKey="accuracy" name="Doğruluk %" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
-      <Card className="divide-y divide-slate-100 p-0 dark:divide-slate-800">
-        <div className="px-3.5 py-2.5 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Kapsam İçi Öğrenci Listesi</h2>
-          <Badge variant="outline">RLS Scope Aktif</Badge>
+          <Card>
+            <CardContent className="p-5">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Son Öğrenci Oyun Kayıtları
+              </h2>
+              <div className="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1">
+                {staffGameResults.length === 0 ? (
+                  <p className="text-sm text-slate-400">Kayıtlı sonuç bulunamadı.</p>
+                ) : (
+                  staffGameResults.slice(0, 15).map((r) => (
+                    <div
+                      key={r.id}
+                      className="rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-800/50"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {r.summaryText}
+                        </span>
+                        <Badge variant={r.accuracyPct >= 70 ? "success" : "warning"}>
+                          %{r.accuracyPct}
+                        </Badge>
+                      </div>
+                      {permissions.canViewErrorDetails && r.mistakes.length > 0 && (
+                        <p className="mt-1 text-rose-600 dark:text-rose-400">
+                          Hatalar: {r.mistakes.join(" • ")}
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </CardContent>
+          </Card>
         </div>
-        {studentMetrics.map((m) => (
-          <div key={m.id} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
-            <div>
-              <p className="font-bold text-slate-900 dark:text-white">{m.name}</p>
-              <p className="text-[10px] text-slate-500">
-                {m.attempts} oyun · {m.minutes} dk pratik
-              </p>
+      ) : (
+        <Card>
+          <CardContent className="p-6 text-sm text-slate-500">
+            SuperAdmin tarafından oyun metriklerini görüntüleme yetkiniz kısıtlanmıştır.
+          </CardContent>
+        </Card>
+      )}
+
+      {spamList.length > 0 && (
+        <Card>
+          <CardContent className="p-5">
+            <h2 className="flex items-center gap-2 text-base font-bold text-rose-600 dark:text-rose-400">
+              <AlertTriangle className="h-5 w-5" />
+              Speaking Club Spam & Otomatik Kayıt Uyarıları ({spamList.length})
+            </h2>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {spamList.map((sr) => (
+                <div
+                  key={sr.id}
+                  className="rounded-xl border border-rose-200 bg-rose-50/60 p-3 text-xs dark:border-rose-900/50 dark:bg-rose-950/30"
+                >
+                  <p className="font-bold text-slate-900 dark:text-white">{sr.roomTitle}</p>
+                  <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+                    {sr.reporterName} → <strong>{sr.targetName}</strong> ({sr.reason})
+                  </p>
+                </div>
+              ))}
             </div>
-            <Badge variant={m.accuracy >= 70 ? "success" : m.accuracy >= 50 ? "warning" : "danger"}>
-              %{m.accuracy}
-            </Badge>
-          </div>
-        ))}
-      </Card>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

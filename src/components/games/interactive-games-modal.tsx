@@ -4,7 +4,7 @@ import * as React from "react";
 import { Check, Volume2, RotateCcw } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { GameHud, GameFinishView } from "@/components/games/game-hud";
-import { usePlatformStore } from "@/stores/platform-store";
+import { usePlatform } from "@/lib/platform/platform-context";
 import type { GameAttemptInput, GameSlug } from "@/lib/games/engine";
 
 export type ActiveInteractiveGame =
@@ -102,8 +102,7 @@ function speakEnglish(text: string, rate = 1.0) {
 }
 
 export function InteractiveGamesModal({ game, onClose }: Props) {
-  const currentUser = usePlatformStore((s) => s.currentUser);
-  const submitGameResult = usePlatformStore((s) => s.submitGameResult);
+  const { refresh } = usePlatform();
 
   const [elapsed, setElapsed] = React.useState(0);
   const [finished, setFinished] = React.useState(false);
@@ -168,33 +167,24 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
         .filter((a) => !a.isCorrect)
         .map((a) => a.expectedAnswer);
 
-      // Update client store immediately
-      submitGameResult({
-        studentId: currentUser.id,
-        studentName: currentUser.name,
-        gameTitle: gameSlug === "quiz-battle" ? "Quiz Battle" : GAME_TITLES[gameSlug],
-        topic,
-        score: finalScore,
-        totalQuestions,
-        durationSeconds: Math.max(1, elapsed),
-        mistakes,
-      });
-
-      // Persist to backend API (fail-safe when in demo mode)
-      void fetch("/api/games/sessions", {
+      // Persist directly to real SQLite database
+      void fetch("/api/platform/games", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           gameSlug,
-          mode: "solo",
+          gameTitle: gameSlug === "quiz-battle" ? "Quiz Battle" : GAME_TITLES[gameSlug],
+          topic,
           score: finalScore,
-          maxScore: totalQuestions,
+          totalQuestions,
           durationSeconds: Math.max(1, elapsed),
-          attempts: attemptsRef.current,
+          mistakes,
         }),
-      }).catch(() => null);
+      })
+        .then(() => refresh())
+        .catch(() => null);
     },
-    [currentUser.id, currentUser.name, elapsed, submitGameResult]
+    [elapsed, refresh]
   );
 
   if (!game) return null;

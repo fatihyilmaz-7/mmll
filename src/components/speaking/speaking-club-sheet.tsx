@@ -10,310 +10,422 @@ import {
   LogOut,
   Mic,
   MicOff,
+  Plus,
   Radio,
   ShieldAlert,
   Users,
   X,
 } from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui";
-import { useI18n } from "@/lib/i18n";
-import { usePlatformStore } from "@/stores/platform-store";
+import { Badge, Button, Card, Input, useToast } from "@/components/ui";
+import { usePlatform } from "@/lib/platform/platform-context";
 import { cn } from "@/lib/utils";
-import type { SpeakingRoom } from "@/types/platform";
 
+const SPAM_REASONS = [
+  "Konuşmayı kasıtlı olarak bölüyor / rahatsız edici ses",
+  "Uygunsuz dil veya hakaret",
+  "Oda kurallarına ve konuya uymuyor",
+];
+
+/**
+ * Speaking Club Full-Width 90vh Bottom Sheet (Lobby + Live Room)
+ * - Opens smoothly from bottom to 90% screen height, edge-to-edge like part of the page.
+ * - Vertical dropdown cards for every speaking room showing topic + teachers.
+ * - Students NEVER see other students' real names (only Teachers + anonymous participants + Spam button).
+ * - Spamming any student immediately triggers DB room recording & notifies teachers.
+ * - Centered Mic Mute/Unmute FAB positioned right over the mobile bottom navbar line (usable before OR after joining!).
+ */
 export function SpeakingClubSheet() {
-  const { t } = useI18n();
-  const open = usePlatformStore((state) => state.speakingSheetOpen);
-  const setOpen = usePlatformStore((state) => state.setSpeakingSheetOpen);
-  const rooms = usePlatformStore((state) => state.speakingRooms);
-  const users = usePlatformStore((state) => state.users);
-  const currentUser = usePlatformStore((state) => state.currentUser);
-  const activeRoomId = usePlatformStore((state) => state.activeSpeakingRoomId);
-  const joinRoom = usePlatformStore((state) => state.joinSpeakingRoom);
-  const leaveRoom = usePlatformStore((state) => state.leaveSpeakingRoom);
-  const isMicMuted = usePlatformStore((state) => state.isMicMuted);
-  const toggleMic = usePlatformStore((state) => state.toggleMicMute);
-  const reportSpam = usePlatformStore((state) => state.reportSpam);
+  const { addToast } = useToast();
+  const {
+    data,
+    speakingSheetOpen,
+    setSpeakingSheetOpen,
+    preJoinMicMuted,
+    setPreJoinMicMuted,
+    refresh,
+    isStaff,
+  } = usePlatform();
 
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
-  const [reportingUserId, setReportingUserId] = React.useState<string | null>(null);
-  const [reason, setReason] = React.useState("disruptive");
+  const [reporting, setReporting] = React.useState<{ roomId: string; userId: string } | null>(null);
+  const [reason, setReason] = React.useState(SPAM_REASONS[0]);
+  const [creatingRoom, setCreatingRoom] = React.useState(false);
+  const [newTitle, setNewTitle] = React.useState("");
+  const [newTopic, setNewTopic] = React.useState("");
+  const [newLevel, setNewLevel] = React.useState("B1");
+  const [busy, setBusy] = React.useState(false);
 
-  if (!open) return null;
+  if (!speakingSheetOpen || !data) return null;
 
-  const activeRoom = rooms.find((room) => room.id === activeRoomId);
-  const isStaff = currentUser.role === "TEACHER" || currentUser.role === "SUPER_ADMIN";
-  const reasons = [
-    { id: "disruptive", label: t("speaking.reasonDisruptive") },
-    { id: "interrupting", label: t("speaking.reasonInterrupting") },
-    { id: "rules", label: t("speaking.reasonRules") },
-  ];
+  const { speakingRooms, activeSpeakingRoomId, myMicMuted } = data;
+  const activeRoom = speakingRooms.find((r) => r.id === activeSpeakingRoomId) || null;
+  const effectiveMuted = activeRoom ? myMicMuted : preJoinMicMuted;
 
-  const teachersOf = (room: SpeakingRoom) =>
-    users.filter((user) => room.teacherIds.includes(user.id));
+  const handleJoin = async (roomId: string) => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/platform/speaking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "join", roomId, isMuted: preJoinMicMuted }),
+      });
+      if (res.ok) {
+        addToast("Sesli odaya katıldın!", "success");
+        await refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  const studentsOf = (room: SpeakingRoom) =>
-    users.filter((user) => room.participantIds.includes(user.id) && user.role === "STUDENT");
+  const handleLeave = async (roomId: string) => {
+    setBusy(true);
+    try {
+      await fetch("/api/platform/speaking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "leave", roomId }),
+      });
+      addToast("Sesli odadan ayrıldın.", "info");
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleMic = async () => {
+    if (!activeRoom) {
+      setPreJoinMicMuted(!preJoinMicMuted);
+      return;
+    }
+    const nextMuted = !myMicMuted;
+    await fetch("/api/platform/speaking", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggle_mute", roomId: activeRoom.id, isMuted: nextMuted }),
+    });
+    await refresh();
+  };
+
+  const handleReportSpam = async () => {
+    if (!reporting) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/platform/speaking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "report_spam",
+          roomId: reporting.roomId,
+          targetUserId: reporting.userId,
+          reason,
+        }),
+      });
+      if (res.ok) {
+        addToast("Spam bildirimi iletildi. Ders kaydı otomatik olarak başlatıldı ve öğretmenler bilgilendirildi.", "warning");
+        setReporting(null);
+        await refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim() || !newTopic.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/platform/speaking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_room",
+          title: newTitle.trim(),
+          topic: newTopic.trim(),
+          level: newLevel,
+        }),
+      });
+      if (res.ok) {
+        addToast("Yeni Speaking Club odası açıldı!", "success");
+        setCreatingRoom(false);
+        setNewTitle("");
+        setNewTopic("");
+        await refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Speaking Club Lobisi">
       <button
         type="button"
-        aria-label={t("common.close")}
-        onClick={() => setOpen(false)}
-        className="absolute inset-0 bg-slate-950/40"
+        aria-label="Kapat"
+        onClick={() => setSpeakingSheetOpen(false)}
+        className="absolute inset-0 bg-slate-950/50 backdrop-blur-[2px]"
       />
 
       <motion.div
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         transition={{ type: "spring", damping: 32, stiffness: 320 }}
-        className="relative w-full h-[90vh] bg-white dark:bg-slate-900 rounded-t-[28px] border-t border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+        className="relative flex h-[90vh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="pt-2.5 pb-1 flex justify-center">
-          <div className="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+        {/* Drag handle */}
+        <div className="flex justify-center pt-2.5 pb-1">
+          <div className="h-1.5 w-14 rounded-full bg-slate-300 dark:bg-slate-700" />
         </div>
 
-        <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+        {/* Sheet Header */}
+        <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-3 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">
               <Radio className="h-5 w-5 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                {t("speaking.lobbyTitle")}
-                <Badge variant="success">{t("speaking.liveAudio")}</Badge>
+              <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                Speaking Club Lobisi
+                <Badge variant="success">CANLI SES</Badge>
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">{t("speaking.lobbySubtitle")}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="h-8 w-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center"
-            aria-label={t("common.close")}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {activeRoom ? (
-          <div className="mx-4 mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/50 p-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
-                {t("speaking.inRoom")}
-              </span>
-              <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{activeRoom.title}</p>
-              <p className="text-[11px] text-emerald-800/80 dark:text-emerald-200/80 truncate">
-                {t("speaking.topicLabel")}: {activeRoom.topic}
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Bir odaya dokunup hemen konuşmaya katıl · Mikrofonunu alttaki butondan yönet
               </p>
             </div>
-            <Button variant="danger" size="sm" onClick={leaveRoom} className="gap-1">
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isStaff ? (
+              <Button size="sm" variant="outline" onClick={() => setCreatingRoom((v) => !v)} className="gap-1">
+                <Plus className="h-3.5 w-3.5" />
+                Oda Aç
+              </Button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setSpeakingSheetOpen(false)}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+              aria-label="Kapat"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Teacher Create Room Form */}
+        {creatingRoom && isStaff ? (
+          <form onSubmit={handleCreateRoom} className="mx-4 mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2.5 dark:border-emerald-900 dark:bg-emerald-950/30">
+            <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Yeni Speaking Club Odası Aç</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <Input label="Oda Adı" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Daily Fluency Room" required />
+              <Input label="Konuşma Konusu" value={newTopic} onChange={(e) => setNewTopic(e.target.value)} placeholder="Tech, movies & daily habits" required />
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Seviye</label>
+                <select value={newLevel} onChange={(e) => setNewLevel(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900">
+                  {["A1", "A2", "B1", "B2", "C1", "C2"].map((l) => <option key={l} value={l}>{l}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" size="sm" variant="ghost" onClick={() => setCreatingRoom(false)}>İptal</Button>
+              <Button type="submit" size="sm" disabled={busy}>Odayı Aç</Button>
+            </div>
+          </form>
+        ) : null}
+
+        {/* Active Room Banner */}
+        {activeRoom ? (
+          <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 dark:border-emerald-800 dark:bg-emerald-950/50">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                Şu an odadasın · {myMicMuted ? "Mikrofon Kapalı" : "Mikrofon Açık (Konuşuyor)"}
+              </p>
+              <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{activeRoom.title}</p>
+              <p className="truncate text-xs text-emerald-800/80 dark:text-emerald-200/80">
+                Konu: {activeRoom.topic}
+              </p>
+            </div>
+            <Button variant="danger" size="sm" disabled={busy} onClick={() => void handleLeave(activeRoom.id)} className="gap-1 shrink-0">
               <LogOut className="h-3.5 w-3.5" />
-              {t("common.leave")}
+              Ayrıl
             </Button>
           </div>
         ) : null}
 
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 pb-28">
-          <p className="px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {t("speaking.allRooms", { count: rooms.length })}
+        {/* Vertical Dropdown Room List */}
+        <div className="mx-auto w-full max-w-4xl flex-1 space-y-3 overflow-y-auto px-4 py-4 pb-28">
+          <p className="px-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+            Aktif Sesli Odalar ({speakingRooms.length})
           </p>
 
-          {rooms.map((room) => {
-            const joined = activeRoomId === room.id;
+          {speakingRooms.map((room) => {
+            const joined = activeSpeakingRoomId === room.id;
             const expanded = expandedId === room.id || joined;
-            const teachers = teachersOf(room);
-            const students = studentsOf(room);
 
             return (
               <Card
                 key={room.id}
                 className={cn(
-                  "p-0 overflow-hidden transition-colors",
-                  joined
-                    ? "border-emerald-400 dark:border-emerald-700"
-                    : "border-slate-200 dark:border-slate-800"
+                  "overflow-hidden p-0 transition-colors",
+                  joined ? "border-emerald-500 ring-2 ring-emerald-500/20" : "border-slate-200 dark:border-slate-800"
                 )}
               >
-                <button
-                  type="button"
-                  onClick={() => setExpandedId((current) => (current === room.id ? null : room.id))}
-                  className="w-full text-left p-3.5 flex items-start justify-between gap-2"
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setExpandedId((cur) => (cur === room.id ? null : room.id))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setExpandedId((cur) => (cur === room.id ? null : room.id));
+                    }
+                  }}
+                  className="flex cursor-pointer items-start justify-between gap-3 p-4"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                      <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <Badge variant="outline">{room.level}</Badge>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                         <Users className="h-3.5 w-3.5" />
-                        {t("speaking.activeSpeakers", { count: room.activeUsersCount })}
+                        {room.activeCount} kişi
                       </span>
                       {room.isRecordingActive ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-950 px-2 py-0.5 text-[10px] font-mono font-bold text-rose-700 dark:text-rose-300 animate-pulse">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-700 animate-pulse dark:bg-rose-950 dark:text-rose-300">
                           <Radio className="h-3 w-3" />
-                          {t("speaking.recordingActive")}
+                          KAYIT AKTİF (REC)
                         </span>
                       ) : null}
                     </div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">{room.title}</h3>
-                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      <span className="font-medium text-slate-600 dark:text-slate-300">
-                        {t("speaking.topicLabel")}:
-                      </span>{" "}
-                      {room.topic}
+                    <h3 className="truncate text-sm font-bold text-slate-900 dark:text-white">{room.title}</h3>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                      <span className="font-semibold">Konu:</span> {room.topic}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+
+                  <div className="flex shrink-0 items-center gap-2">
                     {joined ? (
-                      <Badge variant="success">{t("speaking.joined")}</Badge>
+                      <Badge variant="success">Odadasın</Badge>
                     ) : (
                       <Button
                         size="sm"
                         variant="accent"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          joinRoom(room.id);
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleJoin(room.id);
                         }}
                       >
-                        {t("common.join")}
+                        Katıl
                       </Button>
                     )}
-                    {expanded ? (
-                      <ChevronUp className="h-4 w-4 text-slate-400" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-slate-400" />
-                    )}
+                    {expanded ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
                   </div>
-                </button>
+                </div>
 
                 {expanded ? (
-                  <div className="border-t border-slate-100 dark:border-slate-800 px-3.5 py-3 space-y-3">
+                  <div className="space-y-3 border-t border-slate-100 px-4 py-3.5 dark:border-slate-800">
+                    {/* Teachers visible to everyone */}
                     <div>
-                      <p className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      <p className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                         <Award className="h-3.5 w-3.5 text-amber-500" />
-                        {t("speaking.teachers", { count: teachers.length })}
+                        Odadaki Öğretmenler ({room.teachers.length})
                       </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {teachers.length > 0 ? (
-                          teachers.map((teacher) => (
+                      <div className="flex flex-wrap gap-2">
+                        {room.teachers.length > 0 ? (
+                          room.teachers.map((teacher) => (
                             <span
                               key={teacher.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
                             >
-                              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-950 text-[9px] font-bold text-amber-700 dark:text-amber-300">
-                                {teacher.name.slice(0, 2).toUpperCase()}
-                              </span>
                               {teacher.name}
+                              {!teacher.isMuted ? <Mic className="h-3 w-3 text-emerald-600" /> : null}
                             </span>
                           ))
                         ) : (
-                          <span className="text-[11px] italic text-slate-400">{t("speaking.noTeacher")}</span>
+                          <span className="text-xs italic text-slate-400">Henüz öğretmen katılmadı</span>
                         )}
                       </div>
                     </div>
 
-                    {isStaff ? (
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5">
-                        <p className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                          <span>{t("speaking.studentsInRoom", { count: students.length })}</span>
-                          <span className="font-normal normal-case text-slate-400">
-                            {t("speaking.privacyOn")}
-                          </span>
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {students.map((student) => (
+                    {/* Students: Anonymous for other students, Real names for Teachers/Admin */}
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
+                      <p className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        <span>
+                          {isStaff
+                            ? `Odadaki Öğrenciler (${room.participants.length})`
+                            : "Diğer Katılımcılar (Gizlilik Korumalı)"}
+                        </span>
+                        {!isStaff ? <span className="text-[10px] font-normal normal-case">İsimler gizlidir</span> : null}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {room.participants.length === 0 ? (
+                          <span className="text-xs italic text-slate-400">Odada başka öğrenci yok.</span>
+                        ) : (
+                          room.participants.map((p) => (
                             <span
-                              key={student.id}
-                              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300"
+                              key={p.id}
+                              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                             >
-                              {student.name}
+                              <ShieldAlert className="h-3.5 w-3.5 text-slate-400" />
+                              <span className="font-medium">
+                                {p.label} {p.isMe ? "(Sen)" : ""}
+                              </span>
+                              {!p.isMe ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setReporting({ roomId: room.id, userId: p.id })}
+                                  className="font-semibold text-rose-600 hover:underline dark:text-rose-400"
+                                >
+                                  Spam Bildir
+                                </button>
+                              ) : null}
                             </span>
-                          ))}
-                          {students.length === 0 ? (
-                            <span className="text-[11px] italic text-slate-400">
-                              {t("speaking.noStudents")}
-                            </span>
-                          ) : null}
-                        </div>
+                          ))
+                        )}
                       </div>
-                    ) : (
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5">
-                        <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                          {t("speaking.anonymousParticipants")}
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {students.filter((student) => student.id !== currentUser.id).map((student, index) => (
-                            <span
-                              key={student.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300"
-                            >
-                              <ShieldAlert className="h-3 w-3 text-slate-400" />
-                              {t("speaking.participantLabel", { index: index + 1 })}
-                              <button
-                                type="button"
-                                onClick={() => setReportingUserId(student.id)}
-                                className="text-amber-600 dark:text-amber-400 underline"
-                              >
-                                {t("common.report")}
-                              </button>
-                            </span>
-                          ))}
-                          {students.filter((student) => student.id !== currentUser.id).length === 0 ? (
-                            <span className="text-[11px] italic text-slate-400">
-                              {t("speaking.noOtherStudents")}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    )}
+                    </div>
 
-                    {reportingUserId ? (
-                      <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40 p-3 space-y-2">
-                        <p className="flex items-start gap-1.5 text-[11px] text-amber-800 dark:text-amber-200">
-                          <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                          {t("speaking.reportHint")}
+                    {/* Spam Reporting Form */}
+                    {reporting?.roomId === room.id ? (
+                      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 space-y-2.5 dark:border-rose-900 dark:bg-rose-950/40">
+                        <p className="flex items-start gap-1.5 text-xs font-medium text-rose-800 dark:text-rose-200">
+                          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                          Bir öğrenciyi spamladığınızda ders kaydı otomatik olarak başlatılır ve öğretmenlere bildirilir.
                         </p>
-                        <div className="flex gap-1.5">
+                        <div className="flex flex-wrap gap-2">
                           <select
                             value={reason}
-                            onChange={(event) => setReason(event.target.value)}
-                            className="min-w-0 flex-1 rounded-lg border border-amber-200 dark:border-amber-900 bg-white dark:bg-slate-900 px-2 py-1.5 text-[11px] text-slate-700 dark:text-slate-200"
+                            onChange={(e) => setReason(e.target.value)}
+                            className="min-w-[200px] flex-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs dark:border-rose-900 dark:bg-slate-900"
                           >
-                            {reasons.map((item) => (
-                              <option key={item.id} value={item.id}>
-                                {item.label}
+                            {SPAM_REASONS.map((r) => (
+                              <option key={r} value={r}>
+                                {r}
                               </option>
                             ))}
                           </select>
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            onClick={() => {
-                              reportSpam(room.id, reportingUserId, reasons.find((r) => r.id === reason)?.label ?? reason);
-                              setReportingUserId(null);
-                            }}
-                          >
-                            {t("speaking.reportSubmit")}
+                          <Button size="sm" variant="danger" disabled={busy} onClick={() => void handleReportSpam()}>
+                            Spamla & Kaydı Başlat
                           </Button>
-                          <Button size="sm" variant="outline" onClick={() => setReportingUserId(null)}>
-                            {t("common.cancel")}
+                          <Button size="sm" variant="outline" onClick={() => setReporting(null)}>
+                            İptal
                           </Button>
                         </div>
                       </div>
                     ) : null}
 
+                    {/* Teacher Spam Inbox */}
                     {isStaff && room.spamReports.length > 0 ? (
-                      <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/40 p-2.5">
-                        <p className="mb-1 flex items-center gap-1 text-[10px] font-bold text-rose-700 dark:text-rose-300">
-                          <ShieldAlert className="h-3.5 w-3.5" />
-                          {t("speaking.teacherInbox", { count: room.spamReports.length })}
+                      <div className="rounded-2xl border border-rose-300 bg-rose-50/80 p-3 space-y-1.5 dark:border-rose-900 dark:bg-rose-950/50">
+                        <p className="flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-300">
+                          <ShieldAlert className="h-4 w-4" />
+                          Öğretmen Spam Bildirimleri ({room.spamReports.length})
                         </p>
-                        {room.spamReports.map((report, index) => (
-                          <p key={`${report.timestamp}-${index}`} className="text-[11px] text-rose-800/90 dark:text-rose-200/90">
-                            • {report.reason} —{" "}
-                            {new Date(report.timestamp).toLocaleTimeString("tr-TR", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                        {room.spamReports.map((rep) => (
+                          <p key={rep.id} className="text-xs text-rose-800 dark:text-rose-200">
+                            • <strong>{rep.targetName}</strong> ({rep.reporterName} bildirdi): {rep.reason} —{" "}
+                            {new Date(rep.createdAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}
                           </p>
                         ))}
                       </div>
@@ -325,23 +437,24 @@ export function SpeakingClubSheet() {
           })}
         </div>
 
-        {/* Mic FAB — centered over the area occupied by the bottom navbar. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center z-50">
+        {/* CENTERED MICROPHONE FAB — AT NAVBAR HEIGHT, USABLE BEFORE OR AFTER JOINING */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-50 flex flex-col items-center gap-1.5">
+          <span className="rounded-full bg-slate-900/80 px-3 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+            {effectiveMuted ? "Mikrofon Sessizde (Açmak için dokun)" : "Mikrofon Açık (Sessize almak için dokun)"}
+          </span>
           <button
             type="button"
-            onClick={toggleMic}
-            disabled={!activeRoom}
-            aria-pressed={!isMicMuted}
-            title={activeRoom ? t("speaking.micHint") : t("speaking.joinFirst")}
+            onClick={() => void handleToggleMic()}
+            aria-pressed={!effectiveMuted}
+            aria-label={effectiveMuted ? "Mikrofonu Aç" : "Mikrofonu Sessize Al"}
             className={cn(
-              "pointer-events-auto h-16 w-16 rounded-full flex items-center justify-center shadow-2xl transition-all active:scale-95",
-              !activeRoom && "opacity-40 cursor-not-allowed",
-              isMicMuted
+              "pointer-events-auto flex h-16 w-16 items-center justify-center rounded-full shadow-2xl transition-all active:scale-95",
+              effectiveMuted
                 ? "bg-rose-600 text-white shadow-rose-600/40 ring-4 ring-rose-200 dark:ring-rose-950"
                 : "bg-emerald-500 text-white shadow-emerald-500/40 ring-4 ring-emerald-200 dark:ring-emerald-950"
             )}
           >
-            {isMicMuted ? <MicOff className="h-7 w-7" /> : <Mic className="h-7 w-7" />}
+            {effectiveMuted ? <MicOff className="h-7 w-7" /> : <Mic className="h-7 w-7" />}
           </button>
         </div>
       </motion.div>

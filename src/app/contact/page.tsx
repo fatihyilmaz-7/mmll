@@ -1,388 +1,813 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  BookOpen,
+  ExternalLink,
   FileText,
+  Gamepad2,
+  Loader2,
+  MessageCircle,
   Paperclip,
   PhoneCall,
+  Search,
   Send,
+  ShieldCheck,
   Users,
+  Video,
+  X,
 } from "lucide-react";
-import { Avatar, Badge, Button, Card } from "@/components/ui";
-import { useI18n } from "@/lib/i18n";
-import { usePlatformStore } from "@/stores/platform-store";
-import { visibleStudentsFor } from "@/lib/platform/selectors";
-import type { ChatMessage, EventItem } from "@/types/platform";
+import { Badge, Button, Card, CardContent, Modal, useToast } from "@/components/ui";
+import {
+  usePlatform,
+  type ConversationDTO,
+  type EventDTO,
+} from "@/lib/platform/platform-context";
 import { cn } from "@/lib/utils";
 
-type ConversationKind = "DIRECT" | "GROUP" | "CLASS";
-
-interface Conversation {
-  key: string;
-  kind: ConversationKind;
+interface ChatMessageDTO {
   id: string;
-  name: string;
-  subtitle: string;
-  online?: boolean;
+  scope: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string | null;
+  body: string | null;
+  pdf: { url: string; name: string; size: string } | null;
+  lessonCall: { callId: string; eventId: string; eventTitle: string } | null;
+  createdAt: string;
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("");
+}
+
+function formatClock(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString("tr-TR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
 }
 
 export default function ContactPage() {
-  const { t } = useI18n();
-  const currentUser = usePlatformStore((state) => state.currentUser);
-  const users = usePlatformStore((state) => state.users);
-  const groups = usePlatformStore((state) => state.groups);
-  const classes = usePlatformStore((state) => state.classes);
-  const messages = usePlatformStore((state) => state.messages);
-  const events = usePlatformStore((state) => state.events);
-  const sendMessage = usePlatformStore((state) => state.sendChatMessage);
-  const initiateCall = usePlatformStore((state) => state.initiateLessonCall);
-  const joinRoom = usePlatformStore((state) => state.joinSpeakingRoom);
-  const openLobby = usePlatformStore((state) => state.setSpeakingSheetOpen);
+  const router = useRouter();
+  const { addToast } = useToast();
+  const {
+    data,
+    loading,
+    isStaff,
+    isSuperAdmin,
+    refresh,
+    setSpeakingSheetOpen,
+    preJoinMicMuted,
+  } = usePlatform();
 
-  const [tab, setTab] = React.useState<"people" | "groups">("people");
-  const [activeKey, setActiveKey] = React.useState<string | null>(null);
-  const [draft, setDraft] = React.useState("");
-  const [callPickerOpen, setCallPickerOpen] = React.useState(false);
-  const [callEventId, setCallEventId] = React.useState(events[0]?.id ?? "");
+  const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
+  const [search, setSearch] = React.useState("");
+  const [filterTab, setFilterTab] = React.useState<"all" | "direct" | "groups">("all");
+  const [messages, setMessages] = React.useState<ChatMessageDTO[]>([]);
+  const [loadingMsgs, setLoadingMsgs] = React.useState(false);
+
+  const [text, setText] = React.useState("");
+  const [sending, setSending] = React.useState(false);
+  const [uploadingPdf, setUploadingPdf] = React.useState(false);
+
+  const [callModalOpen, setCallModalOpen] = React.useState(false);
+  const [selectedEventId, setSelectedEventId] = React.useState("");
+  const [startingCall, setStartingCall] = React.useState(false);
+
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const bottomRef = React.useRef<HTMLDivElement | null>(null);
 
-  const isTeacher = currentUser.role === "TEACHER" || currentUser.role === "SUPER_ADMIN";
-  const scopedStudents = visibleStudentsFor(currentUser, users);
-  const scopedStudentIds = scopedStudents.map((student) => student.id);
-
-  const teachers = users.filter((user) => user.role === "TEACHER");
-  const visibleGroups = groups.filter(
-    (group) =>
-      currentUser.role === "SUPER_ADMIN" ||
-      group.createdBy === currentUser.id ||
-      group.studentIds.includes(currentUser.id) ||
-      group.studentIds.some((id) => scopedStudentIds.includes(id))
-  );
-  const visibleClasses = classes.filter(
-    (classRoom) =>
-      currentUser.role === "SUPER_ADMIN" ||
-      classRoom.teacherIds.includes(currentUser.id) ||
-      classRoom.studentIds.includes(currentUser.id)
-  );
-
-  const conversations: Conversation[] = [
-    ...teachers
-      .filter((teacher) => teacher.id !== currentUser.id)
-      .map<Conversation>((teacher) => ({
-        key: `DIRECT:${teacher.id}`,
-        kind: "DIRECT",
-        id: teacher.id,
-        name: teacher.name,
-        subtitle: t("chat.teacherRole"),
-        online: teacher.isOnline,
-      })),
-    ...visibleGroups.map<Conversation>((group) => ({
-      key: `GROUP:${group.id}`,
-      kind: "GROUP",
-      id: group.id,
-      name: group.name,
-      subtitle: t("chat.memberCount", { count: group.studentIds.length }),
-    })),
-    ...visibleClasses.map<Conversation>((classRoom) => ({
-      key: `CLASS:${classRoom.id}`,
-      kind: "CLASS",
-      id: classRoom.id,
-      name: classRoom.name,
-      subtitle: t("chat.memberCount", { count: classRoom.studentIds.length }),
-    })),
-  ];
-
-  const list = tab === "people" ? conversations.filter((item) => item.kind === "DIRECT") : conversations.filter((item) => item.kind !== "DIRECT");
-  const active = conversations.find((item) => item.key === activeKey) ?? null;
-
-  const threadMessages = React.useMemo(() => {
-    if (!active) return [];
-    return messages.filter((message) => {
-      if (active.kind === "DIRECT") {
+  const conversations = React.useMemo(() => {
+    const base = data?.conversations || [];
+    return base.filter((c) => {
+      if (filterTab === "direct" && c.scope !== "DIRECT") return false;
+      if (filterTab === "groups" && c.scope === "DIRECT") return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
         return (
-          (message.receiverId === active.id && message.senderId === currentUser.id) ||
-          (message.senderId === active.id && message.receiverId === currentUser.id)
+          c.name.toLowerCase().includes(q) ||
+          c.subtitle.toLowerCase().includes(q) ||
+          (c.lastMessage || "").toLowerCase().includes(q)
         );
       }
-      if (active.kind === "GROUP") return message.groupId === active.id;
-      return message.classId === active.id;
+      return true;
     });
-  }, [active, messages, currentUser.id]);
+  }, [data?.conversations, filterTab, search]);
 
-  const lastMessageFor = (conversation: Conversation) =>
-    [...messages]
-      .reverse()
-      .find((message) => {
-        if (conversation.kind === "DIRECT") {
-          return (
-            (message.receiverId === conversation.id && message.senderId === currentUser.id) ||
-            (message.senderId === conversation.id && message.receiverId === currentUser.id)
-          );
-        }
-        if (conversation.kind === "GROUP") return message.groupId === conversation.id;
-        return message.classId === conversation.id;
+  const activeConv: ConversationDTO | null = React.useMemo(() => {
+    if (!selectedKey) return null;
+    return (data?.conversations || []).find((c) => c.key === selectedKey) || null;
+  }, [data?.conversations, selectedKey]);
+
+  // Auto-select first conversation on desktop when none selected
+  React.useEffect(() => {
+    if (
+      !selectedKey &&
+      data?.conversations.length &&
+      typeof window !== "undefined" &&
+      window.innerWidth >= 768
+    ) {
+      setSelectedKey(data.conversations[0].key);
+    }
+  }, [data?.conversations, selectedKey]);
+
+  const fetchMessages = React.useCallback(async (conv: ConversationDTO, silent = false) => {
+    if (!silent) setLoadingMsgs(true);
+    try {
+      const res = await fetch(
+        `/api/platform/chat?scope=${encodeURIComponent(conv.scope)}&targetId=${encodeURIComponent(conv.targetId)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as { messages: ChatMessageDTO[] };
+        setMessages(json.messages || []);
+      }
+    } catch {
+      // Ignore transient poll errors
+    } finally {
+      if (!silent) setLoadingMsgs(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!activeConv) {
+      setMessages([]);
+      return;
+    }
+    void fetchMessages(activeConv, false);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchMessages(activeConv, true);
+      }
+    }, 2500);
+    return () => window.clearInterval(id);
+  }, [activeConv, fetchMessages]);
+
+  React.useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, selectedKey]);
+
+  const canSendPdf = isStaff && (isSuperAdmin || (data?.permissions.canSendPdf ?? true));
+  const canStartCall = isStaff && (isSuperAdmin || (data?.permissions.canStartLessonCall ?? true));
+
+  const handleSendText = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeConv || !text.trim() || sending) return;
+    setSending(true);
+    try {
+      const res = await fetch("/api/platform/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_text",
+          scope: activeConv.scope,
+          targetId: activeConv.targetId,
+          body: text.trim(),
+        }),
       });
-
-  const handleSend = () => {
-    if (!active || !draft.trim()) return;
-    sendMessage({ scope: active.kind, targetId: active.id, text: draft.trim() });
-    setDraft("");
-  };
-
-  const handlePdf = (file: File | null) => {
-    if (!active || !file) return;
-    sendMessage({
-      scope: active.kind,
-      targetId: active.id,
-      text: t("chat.pdfSent"),
-      pdf: { name: file.name, url: "#", size: `${Math.max(1, Math.round(file.size / 1024))} KB` },
-    });
-  };
-
-  const handleStartCall = () => {
-    if (!active) return;
-    initiateCall({ scope: active.kind, targetId: active.id, eventId: callEventId });
-    setCallPickerOpen(false);
-  };
-
-  const joinEvent = (event: EventItem) => {
-    if (event.delivery === "GOOGLE_MEET" && event.meetLink) {
-      window.open(event.meetLink, "_blank", "noopener,noreferrer");
-    } else if (event.delivery === "SPEAKING_ROOM" && event.speakingRoomId) {
-      joinRoom(event.speakingRoomId);
-      openLobby(true);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        addToast(err.error || "Mesaj gönderilemedi.", "error");
+        return;
+      }
+      setText("");
+      await fetchMessages(activeConv, true);
+      void refresh();
+    } finally {
+      setSending(false);
     }
   };
 
-  const activeEventFor = (message: ChatMessage) =>
-    message.lessonCall ? events.find((event) => event.id === message.lessonCall?.eventId) : undefined;
+  const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !activeConv) return;
+    if (!canSendPdf) {
+      addToast("PDF gönderme yetkiniz aktif değil.", "error");
+      return;
+    }
 
-  if (active) {
+    setUploadingPdf(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("kind", "pdf");
+      const upRes = await fetch("/api/uploads", { method: "POST", body: fd });
+      const upJson = await upRes.json();
+      if (!upRes.ok) {
+        addToast(upJson.error || "PDF yüklenemedi.", "error");
+        return;
+      }
+
+      const sendRes = await fetch("/api/platform/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_pdf",
+          scope: activeConv.scope,
+          targetId: activeConv.targetId,
+          pdfUrl: upJson.url,
+          pdfName: upJson.originalName || file.name,
+          pdfSize: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+          caption: text.trim() || undefined,
+        }),
+      });
+
+      if (!sendRes.ok) {
+        const err = await sendRes.json().catch(() => ({}));
+        addToast(err.error || "PDF gönderilemedi.", "error");
+        return;
+      }
+
+      setText("");
+      addToast("PDF materyali gönderildi.", "success");
+      await fetchMessages(activeConv, true);
+      void refresh();
+    } finally {
+      setUploadingPdf(false);
+    }
+  };
+
+  const handleStartCall = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeConv || !selectedEventId) return;
+    setStartingCall(true);
+    try {
+      const res = await fetch("/api/platform/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "start_call",
+          scope: activeConv.scope,
+          targetId: activeConv.targetId,
+          eventId: selectedEventId,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        addToast(json.error || "Ders çağrısı başlatılamadı.", "error");
+        return;
+      }
+      addToast(
+        `Ders çağrısı başlatıldı! (${json.recipientCount ?? 0} öğrenciye zil gönderildi)`,
+        "success"
+      );
+      setCallModalOpen(false);
+      setSelectedEventId("");
+      await fetchMessages(activeConv, true);
+      void refresh();
+    } finally {
+      setStartingCall(false);
+    }
+  };
+
+  const handleEnterEventFromCall = async (eventId: string) => {
+    const evt: EventDTO | undefined = data?.events.find((x) => x.id === eventId);
+    if (!evt) {
+      router.push("/events");
+      return;
+    }
+
+    await fetch("/api/platform/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "join", eventId: evt.id }),
+    }).catch(() => null);
+
+    if (evt.delivery === "GOOGLE_MEET") {
+      window.open(evt.targetLink, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    if (evt.delivery === "SPEAKING_ROOM") {
+      const roomId = evt.targetLink.startsWith("room:")
+        ? evt.targetLink.replace("room:", "")
+        : data?.speakingRooms[0]?.id;
+      if (roomId) {
+        await fetch("/api/platform/speaking", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "join",
+            roomId,
+            isMuted: preJoinMicMuted,
+          }),
+        }).catch(() => null);
+        await refresh();
+      }
+      setSpeakingSheetOpen(true);
+      return;
+    }
+
+    router.push("/games");
+  };
+
+  if (loading || !data) {
     return (
-      <div className="flex min-h-[calc(100vh-9rem)] flex-col">
-        <div className="mb-2 flex items-center gap-2">
-          <Button variant="ghost" size="icon" onClick={() => setActiveKey(null)} aria-label={t("common.back")}>
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <Avatar fallback={active.name} size="sm" isOnline={active.online} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-bold text-slate-900 dark:text-white">{active.name}</p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400">{active.subtitle}</p>
-          </div>
-          {isTeacher ? (
-            <Button size="sm" variant="outline" className="gap-1" onClick={() => setCallPickerOpen((value) => !value)}>
-              <PhoneCall className="h-3.5 w-3.5" />
-              {t("chat.startCall")}
-            </Button>
-          ) : null}
-        </div>
-
-        {callPickerOpen ? (
-          <Card className="mb-2 space-y-2 border-primary-200 p-2.5 dark:border-primary-900">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-primary-600 dark:text-primary-300">
-              {t("chat.callEventPick")}
-            </p>
-            <select
-              value={callEventId}
-              onChange={(event) => setCallEventId(event.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            >
-              {events.map((event) => (
-                <option key={event.id} value={event.id}>
-                  {event.title}
-                </option>
-              ))}
-            </select>
-            <div className="flex gap-1.5">
-              <Button size="sm" className="flex-1 gap-1" onClick={handleStartCall}>
-                <PhoneCall className="h-3.5 w-3.5" />
-                {t("chat.ringStudents")}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setCallPickerOpen(false)}>
-                {t("common.cancel")}
-              </Button>
-            </div>
-            <p className="text-[10px] text-slate-400">{t("chat.callHint")}</p>
-          </Card>
-        ) : null}
-
-        <div className="flex-1 space-y-2 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-          {threadMessages.length === 0 ? (
-            <p className="py-10 text-center text-[11px] text-slate-400">{t("chat.emptyThread")}</p>
-          ) : (
-            threadMessages.map((message) => {
-              const mine = message.senderId === currentUser.id;
-              const event = activeEventFor(message);
-
-              return (
-                <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                  <div
-                    className={cn(
-                      "max-w-[85%] rounded-2xl px-3 py-2 text-[11px] shadow-sm",
-                      mine
-                        ? "bg-primary-600 text-white rounded-br-md"
-                        : "bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-bl-md"
-                    )}
-                  >
-                    {!mine ? (
-                      <p className="mb-0.5 text-[9px] font-bold text-primary-600 dark:text-primary-300">
-                        {message.senderName}
-                      </p>
-                    ) : null}
-
-                    {message.text ? <p className="whitespace-pre-wrap leading-relaxed">{message.text}</p> : null}
-
-                    {message.pdfAttachment ? (
-                      <div className="mt-1 flex items-center gap-2 rounded-lg bg-black/10 px-2 py-1.5 dark:bg-white/10">
-                        <FileText className="h-4 w-4 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="truncate text-[10px] font-semibold">{message.pdfAttachment.name}</p>
-                          <p className="text-[9px] opacity-70">{message.pdfAttachment.size}</p>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {message.lessonCall ? (
-                      <div className="mt-1 rounded-xl border border-emerald-300/60 bg-emerald-50 p-2 text-slate-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
-                        <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                          <PhoneCall className="h-3 w-3" />
-                          {t("chat.lessonCall")}
-                        </p>
-                        <p className="mt-0.5 text-[11px] font-semibold">{message.lessonCall.eventTitle}</p>
-                        <button
-                          type="button"
-                          onClick={() => event && joinEvent(event)}
-                          className="mt-1.5 w-full rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white"
-                        >
-                          {t("call.join")}
-                        </button>
-                      </div>
-                    ) : null}
-
-                    <p className={cn("mt-1 text-right text-[8px] opacity-60")}>{message.createdAt}</p>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="mt-2 flex items-center gap-1.5">
-          {isTeacher ? (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/pdf"
-                className="hidden"
-                onChange={(event) => handlePdf(event.target.files?.[0] ?? null)}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => fileInputRef.current?.click()}
-                title={t("chat.attachPdf")}
-                aria-label={t("chat.attachPdf")}
-              >
-                <Paperclip className="h-4 w-4" />
-              </Button>
-            </>
-          ) : null}
-
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                handleSend();
-              }
-            }}
-            placeholder={isTeacher ? t("chat.typePlaceholder") : t("chat.studentPlaceholder")}
-            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:border-primary-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          />
-          <Button size="icon" onClick={handleSend} disabled={!draft.trim()} aria-label={t("chat.send")}>
-            <Send className="h-4 w-4" />
-          </Button>
-        </div>
-        <p className="mt-1 text-center text-[9px] text-slate-400">{t("chat.textOnlyNote")}</p>
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
       </div>
     );
   }
 
+  const events = data.events;
+
   return (
-    <div className="space-y-3">
-      <div>
-        <h1 className="text-lg font-bold text-slate-900 dark:text-white">{t("chat.title")}</h1>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">{t("chat.subtitle")}</p>
-      </div>
-
-      <div className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-        <button
-          type="button"
-          onClick={() => setTab("people")}
-          className={cn(
-            "flex-1 rounded-lg py-1.5 text-[11px] font-semibold transition",
-            tab === "people" ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white" : "text-slate-500"
-          )}
-        >
-          {t("chat.teachers")}
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("groups")}
-          className={cn(
-            "flex-1 rounded-lg py-1.5 text-[11px] font-semibold transition",
-            tab === "groups" ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white" : "text-slate-500"
-          )}
-        >
-          {t("chat.groups")}
-        </button>
-      </div>
-
-      <div className="space-y-1.5">
-        {list.length === 0 ? (
-          <Card className="border-dashed p-5 text-center text-[11px] text-slate-400">
-            {t("chat.emptyList")}
-          </Card>
-        ) : (
-          list.map((conversation) => {
-            const last = lastMessageFor(conversation);
-            return (
-              <button
-                key={conversation.key}
-                type="button"
-                onClick={() => setActiveKey(conversation.key)}
-                className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-2.5 text-left transition active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900"
-              >
-                {conversation.kind === "DIRECT" ? (
-                  <Avatar fallback={conversation.name} size="md" isOnline={conversation.online} />
-                ) : (
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-300">
-                    <Users className="h-5 w-5" />
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">{conversation.name}</p>
-                    {conversation.kind === "GROUP" ? <Badge variant="outline">{t("chat.group")}</Badge> : null}
-                    {conversation.kind === "CLASS" ? <Badge variant="outline">{t("chat.class")}</Badge> : null}
-                  </div>
-                  <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                    {last?.pdfAttachment
-                      ? `📎 ${last.pdfAttachment.name}`
-                      : last?.lessonCall
-                        ? `📞 ${t("chat.lessonCall")}: ${last.lessonCall.eventTitle}`
-                        : last?.text ?? conversation.subtitle}
-                  </p>
-                </div>
-                {last ? <span className="shrink-0 text-[9px] text-slate-400">{last.createdAt}</span> : null}
-              </button>
-            );
-          })
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            İletişim & Mesajlar
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {isStaff
+              ? "Öğrencilerinize, sınıflarınıza veya özel gruplara mesaj, PDF materyali ve canlı ders çağrısı gönderin."
+              : "Tüm kayıtlı öğretmenleriniz ve dahil olduğunuz sınıflarla anlık iletişim kurun."}
+          </p>
+        </div>
+        {!isStaff && (
+          <Badge variant="outline" className="gap-1.5 text-xs">
+            <ShieldCheck className="h-3.5 w-3.5 text-brand-500" />
+            Öğrenci mesajlaşması: yalnızca metin
+          </Badge>
         )}
       </div>
+
+      {/* WhatsApp-style Split Pane */}
+      <div className="grid h-[calc(100dvh-13rem)] min-h-[520px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 md:grid-cols-[320px_1fr]">
+        {/* Left List */}
+        <aside
+          className={cn(
+            "flex flex-col border-r border-slate-200 dark:border-slate-800",
+            activeConv ? "hidden md:flex" : "flex"
+          )}
+        >
+          <div className="space-y-2.5 border-b border-slate-200 p-3 dark:border-slate-800">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Öğretmen, sınıf veya grup ara..."
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+              {(
+                [
+                  { id: "all", label: "Tümü" },
+                  { id: "direct", label: "Kişiler" },
+                  { id: "groups", label: "Sınıf/Grup" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setFilterTab(t.id)}
+                  className={cn(
+                    "rounded-lg py-1.5 text-xs font-semibold transition",
+                    filterTab === t.id
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+            {conversations.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-slate-500">
+                <MessageCircle className="h-8 w-8 text-slate-300" />
+                <p>Eşleşen sohbet bulunamadı.</p>
+              </div>
+            ) : (
+              conversations.map((conv) => {
+                const selected = conv.key === selectedKey;
+                return (
+                  <button
+                    key={conv.key}
+                    type="button"
+                    onClick={() => setSelectedKey(conv.key)}
+                    className={cn(
+                      "flex w-full items-center gap-3 px-3.5 py-3 text-left transition",
+                      selected
+                        ? "bg-brand-50/90 dark:bg-brand-950/40"
+                        : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                    )}
+                  >
+                    <div className="relative shrink-0">
+                      {conv.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={conv.avatarUrl}
+                          alt={conv.name}
+                          className="h-11 w-11 rounded-full object-cover ring-2 ring-white dark:ring-slate-900"
+                        />
+                      ) : (
+                        <div
+                          className={cn(
+                            "flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white",
+                            conv.scope === "CLASS"
+                              ? "bg-indigo-600"
+                              : conv.scope === "GROUP"
+                                ? "bg-violet-600"
+                                : "bg-brand-600"
+                          )}
+                        >
+                          {conv.scope === "DIRECT" ? (
+                            getInitials(conv.name)
+                          ) : conv.scope === "CLASS" ? (
+                            <BookOpen className="h-5 w-5" />
+                          ) : (
+                            <Users className="h-5 w-5" />
+                          )}
+                        </div>
+                      )}
+                      {conv.scope === "DIRECT" && (
+                        <span
+                          className={cn(
+                            "absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-white dark:ring-slate-900",
+                            conv.isOnline ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"
+                          )}
+                        />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                          {conv.name}
+                        </p>
+                        {conv.lastAt && (
+                          <span className="shrink-0 text-[11px] text-slate-400">
+                            {formatClock(conv.lastAt)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {conv.lastMessage || conv.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* Right Thread */}
+        <section
+          className={cn(
+            "flex flex-col bg-slate-50/70 dark:bg-slate-950/60",
+            activeConv ? "flex" : "hidden md:flex"
+          )}
+        >
+          {!activeConv ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950/40 dark:text-brand-400">
+                <MessageCircle className="h-8 w-8" />
+              </div>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+                Sohbet Seçin
+              </h2>
+              <p className="max-w-sm text-sm text-slate-500 dark:text-slate-400">
+                Soldaki listeden bir öğretmen, sınıf veya özel grup seçerek mesajlaşmaya başlayın.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Thread Header */}
+              <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex min-w-0 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedKey(null)}
+                    className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
+                    aria-label="Sohbet listesine dön"
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                  </button>
+                  <div className="relative shrink-0">
+                    {activeConv.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={activeConv.avatarUrl}
+                        alt={activeConv.name}
+                        className="h-10 w-10 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
+                        {activeConv.scope === "DIRECT" ? (
+                          getInitials(activeConv.name)
+                        ) : (
+                          <Users className="h-5 w-5" />
+                        )}
+                      </div>
+                    )}
+                    {activeConv.scope === "DIRECT" && (
+                      <span
+                        className={cn(
+                          "absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-slate-900",
+                          activeConv.isOnline ? "bg-emerald-500" : "bg-slate-300"
+                        )}
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                      {activeConv.name}
+                    </h2>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      {activeConv.scope === "DIRECT"
+                        ? activeConv.isOnline
+                          ? "Çevrimiçi"
+                          : activeConv.subtitle
+                        : activeConv.subtitle}
+                    </p>
+                  </div>
+                </div>
+
+                {canStartCall && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setSelectedEventId(events[0]?.id || "");
+                      setCallModalOpen(true);
+                    }}
+                    className="gap-1.5"
+                  >
+                    <PhoneCall className="h-4 w-4" />
+                    <span className="hidden sm:inline">Ders Çağrısı</span>
+                  </Button>
+                )}
+              </div>
+
+              {/* Messages Feed */}
+              <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+                {loadingMsgs ? (
+                  <div className="flex h-full items-center justify-center">
+                    <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
+                  </div>
+                ) : messages.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center text-center text-sm text-slate-400">
+                    <p>Henüz mesaj yok. İlk mesajı siz yazın.</p>
+                  </div>
+                ) : (
+                  messages.map((msg) => {
+                    const isMine = msg.senderId === data.user.id;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={cn("flex flex-col", isMine ? "items-end" : "items-start")}
+                      >
+                        {!isMine && activeConv.scope !== "DIRECT" && (
+                          <span className="mb-1 px-1 text-[11px] font-semibold text-slate-500">
+                            {msg.senderName}
+                          </span>
+                        )}
+                        <div
+                          className={cn(
+                            "max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm sm:max-w-[70%]",
+                            isMine
+                              ? "rounded-br-md bg-brand-600 text-white"
+                              : "rounded-bl-md border border-slate-200 bg-white text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+                          )}
+                        >
+                          {msg.lessonCall && (
+                            <div
+                              className={cn(
+                                "mb-2 rounded-xl border p-3",
+                                isMine
+                                  ? "border-white/25 bg-white/10"
+                                  : "border-emerald-200 bg-emerald-50/80 dark:border-emerald-800 dark:bg-emerald-950/40"
+                              )}
+                            >
+                              <div className="flex items-center gap-2 font-semibold">
+                                <PhoneCall className="h-4 w-4 shrink-0" />
+                                <span>Canlı Ders Çağrısı</span>
+                              </div>
+                              <p className="mt-1 text-xs opacity-90">
+                                {msg.lessonCall.eventTitle}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => handleEnterEventFromCall(msg.lessonCall!.eventId)}
+                                className={cn(
+                                  "mt-2.5 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                                  isMine
+                                    ? "bg-white text-brand-700 hover:bg-brand-50"
+                                    : "bg-emerald-600 text-white hover:bg-emerald-700"
+                                )}
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                                Etkinliğe Gir
+                              </button>
+                            </div>
+                          )}
+
+                          {msg.pdf && (
+                            <a
+                              href={msg.pdf.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={cn(
+                                "mb-2 flex items-center gap-2.5 rounded-xl border p-2.5 transition",
+                                isMine
+                                  ? "border-white/25 bg-white/15 hover:bg-white/20"
+                                  : "border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                              )}
+                            >
+                              <FileText className="h-5 w-5 shrink-0" />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-semibold">{msg.pdf.name}</p>
+                                {msg.pdf.size && (
+                                  <p className="text-[11px] opacity-80">PDF • {msg.pdf.size}</p>
+                                )}
+                              </div>
+                              <ExternalLink className="h-4 w-4 shrink-0 opacity-80" />
+                            </a>
+                          )}
+
+                          {msg.body && <p className="whitespace-pre-wrap break-words">{msg.body}</p>}
+                          <div
+                            className={cn(
+                              "mt-1 text-right text-[10px]",
+                              isMine ? "text-white/75" : "text-slate-400"
+                            )}
+                          >
+                            {formatClock(msg.createdAt)}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={bottomRef} />
+              </div>
+
+              {/* Composer */}
+              <form
+                onSubmit={handleSendText}
+                className="flex items-center gap-2 border-t border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900"
+              >
+                {canSendPdf && (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="application/pdf"
+                      className="hidden"
+                      onChange={handleUploadPdf}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      disabled={uploadingPdf}
+                      onClick={() => fileInputRef.current?.click()}
+                      title="PDF Materyali Gönder"
+                      aria-label="PDF Materyali Gönder"
+                    >
+                      {uploadingPdf ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Paperclip className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </>
+                )}
+
+                <input
+                  type="text"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder={
+                    isStaff
+                      ? "Mesaj yazın veya PDF ekleyin..."
+                      : "Mesajınızı yazın (yalnızca metin)..."
+                  }
+                  className="h-11 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="icon"
+                  disabled={!text.trim() || sending}
+                  aria-label="Gönder"
+                >
+                  {sending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                </Button>
+              </form>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* Teacher Lesson Call Modal */}
+      <Modal
+        isOpen={callModalOpen}
+        onClose={() => setCallModalOpen(false)}
+        title="Ders Çağrısı Başlat"
+        description={
+          activeConv
+            ? `"${activeConv.name}" sohbetindeki öğrencilerin cihazları çalacak ve tek tıkla seçtiğiniz etkinliğe yönlendirilecekler.`
+            : undefined
+        }
+      >
+        <form onSubmit={handleStartCall} className="space-y-4">
+          {events.length === 0 ? (
+            <Card>
+              <CardContent className="py-6 text-center text-sm text-slate-500">
+                Önce Etkinlikler sayfasından bir etkinlik oluşturun.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Çağrıya Bağlanacak Etkinlik
+              </label>
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                {events.map((evt) => {
+                  const chosen = selectedEventId === evt.id;
+                  return (
+                    <button
+                      key={evt.id}
+                      type="button"
+                      onClick={() => setSelectedEventId(evt.id)}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition",
+                        chosen
+                          ? "border-brand-500 bg-brand-50/70 dark:bg-brand-950/40"
+                          : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                      )}
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300">
+                        {evt.delivery === "GOOGLE_MEET" ? (
+                          <Video className="h-4 w-4" />
+                        ) : evt.delivery === "INTERNAL_GAME" ? (
+                          <Gamepad2 className="h-4 w-4" />
+                        ) : (
+                          <PhoneCall className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                          {evt.title}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          {evt.delivery === "GOOGLE_MEET"
+                            ? "Google Meet"
+                            : evt.delivery === "SPEAKING_ROOM"
+                              ? "Speaking Club Odası"
+                              : "Oyun Alanı"}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setCallModalOpen(false)}>
+              <X className="mr-1 h-4 w-4" />
+              Vazgeç
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!selectedEventId || startingCall}
+              isLoading={startingCall}
+            >
+              <PhoneCall className="mr-1.5 h-4 w-4" />
+              Çağrıyı Başlat
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
