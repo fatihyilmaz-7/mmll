@@ -14,7 +14,7 @@
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
 | P2  | Organizasyon | done | 15/15 | 2026-11-29 | 2026-11-29 |
 | P3  | Mesajlaşma | in_progress | 10/15 | 2026-12-01 | - |
-| P4  | Event Sistemi | in_progress | 3/12 | 2026-12-01 | - |
+| P4  | Event Sistemi | in_progress | 4/12 | 2026-12-01 | - |
 | P5  | Speaking Club | todo | 0/15 | - | - |
 | P6  | Ders Çağrısı | todo | 0/8 | - | - |
 | P7  | Game Space | todo | 0/18 | - | - |
@@ -218,7 +218,7 @@
 
 | ID | Görev | Durum | Öncelik | Tahmin | Bağımlılık |
 |----|-------|-------|---------|--------|------------|
-| T-0073 | Event-assignment tablosu + teslim tarihi mantığı | todo | P0 | 3h | T-0068 |
+| T-0073 | Event-assignment tablosu + teslim tarihi mantığı | done | P0 | 3h | T-0068 |
 | T-0074 | Ödev atama API + PDF iliştirme | todo | P0 | 2h | T-0073, T-0061 |
 | T-0075 | Ödev atama UI + öğrenci teslim görünümü | todo | P1 | 3h | T-0074, T-0006 |
 

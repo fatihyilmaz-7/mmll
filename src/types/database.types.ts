@@ -588,6 +588,29 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["event_audiences"]["Insert"]>;
       };
+      event_assignments: {
+        Row: {
+          id: string;
+          event_id: string;
+          title: string;
+          description: string | null;
+          pdf_file_id: string | null;
+          due_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          title: string;
+          description?: string | null;
+          pdf_file_id?: string | null;
+          due_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["event_assignments"]["Insert"]>;
+      };
       games: {
         Row: {
           id: string;

@@ -56,6 +56,7 @@ const REQUIRED_RLS_TABLES = [
   "events",
   "event_participants",
   "event_audiences",
+  "event_assignments",
 ];
 
 const REQUIRED_HELPERS = [
