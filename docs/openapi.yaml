@@ -836,9 +836,68 @@ paths:
         '403': { $ref: '#/components/responses/403Forbidden' }
         '404': { $ref: '#/components/responses/404NotFound' }
 
+  /events/{id}/audience:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: List event audience rules
+      tags: [Events]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  audiences:
+                    type: array
+                    items: { $ref: '#/components/schemas/AudienceRule' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+    put:
+      summary: Replace event audience rules
+      description: >
+        Rules: USER (single user id), CLASS (class id), GROUP (group id), ALL (no id).
+        After saving, event_participants is synced from the resolved audience.
+      tags: [Events]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audiences]
+              properties:
+                audiences:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [type]
+                    properties:
+                      type: { type: string, enum: [USER, GROUP, CLASS, ALL] }
+                      id: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  audiences:
+                    type: array
+                    items: { $ref: '#/components/schemas/AudienceRule' }
+                  participant_count: { type: integer }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
   /events/{id}/join:
     post:
       summary: Join an active event
+      description: Audience membership is enforced; returns redirect URL by link kind.
       tags: [Events]
       security: [{ bearerAuth: [] }]
       parameters:
@@ -853,8 +912,28 @@ paths:
               schema:
                 type: object
                 properties:
+                  eventId: { type: string, format: uuid }
                   redirectUrl: { type: string }
-                  linkKind: { type: string }
+                  linkKind: { type: string, enum: [INTERNAL_GAME, SPEAKING_ROOM, GOOGLE_MEET] }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+    delete:
+      summary: Leave event (soft leave)
+      tags: [Events]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
 
   # ==========================================
   # LESSON CALLS (§7)
@@ -1762,6 +1841,12 @@ components:
                   id: { type: string, format: uuid }
                   display_name: { type: string }
                   joined_at: { type: string, format: date-time }
+    AudienceRule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        audience_type: { type: string, enum: [USER, GROUP, CLASS, ALL] }
+        audience_id: { type: string, format: uuid, nullable: true }
     UpdateEventInput:
       type: object
       properties:

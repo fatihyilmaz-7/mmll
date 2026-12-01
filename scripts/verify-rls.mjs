@@ -55,6 +55,7 @@ const REQUIRED_RLS_TABLES = [
   "notification_preferences",
   "events",
   "event_participants",
+  "event_audiences",
 ];
 
 const REQUIRED_HELPERS = [

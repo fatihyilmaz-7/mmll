@@ -14,7 +14,7 @@
 | P1  | Kimlik & Güvenlik | done | 23/23 | 2026-11-24 | 2026-11-28 |
 | P2  | Organizasyon | done | 15/15 | 2026-11-29 | 2026-11-29 |
 | P3  | Mesajlaşma | in_progress | 10/15 | 2026-12-01 | - |
-| P4  | Event Sistemi | in_progress | 2/12 | 2026-12-01 | - |
+| P4  | Event Sistemi | in_progress | 3/12 | 2026-12-01 | - |
 | P5  | Speaking Club | todo | 0/15 | - | - |
 | P6  | Ders Çağrısı | todo | 0/8 | - | - |
 | P7  | Game Space | todo | 0/18 | - | - |
@@ -210,7 +210,7 @@
 |----|-------|-------|---------|--------|------------|
 | T-0068 | Event tablosu + yaşam döngüsü (draft→scheduled→live→ended) | done | P0 | 3h | T-0040 |
 | T-0069 | Event CRUD API (wizard akışı destekli) | done | P0 | 3h | T-0068 |
-| T-0070 | Hedef kitle çözümleme (audience resolution) servisi | todo | P0 | 3h | T-0069, T-0040 |
+| T-0070 | Hedef kitle çözümleme (audience resolution) servisi | done | P0 | 3h | T-0069, T-0040 |
 | T-0071 | Event oluşturma wizard UI (çok adımlı) | todo | P0 | 4h | T-0069, T-0006 |
 | T-0072 | Event listeleme ve detay UI | todo | P0 | 3h | T-0071 |
 

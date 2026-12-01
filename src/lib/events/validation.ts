@@ -79,3 +79,37 @@ export const listEventsQuerySchema = z.object({
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
+
+export const setEventAudiencesSchema = z
+  .object({
+    audiences: z
+      .array(
+        z.object({
+          type: z.enum(["USER", "GROUP", "CLASS", "ALL"], {
+            errorMap: () => ({ message: "Hedef tipi USER, GROUP, CLASS veya ALL olmalıdır." }),
+          }),
+          id: z.string().uuid("Geçerli bir hedef ID'si giriniz.").optional(),
+        })
+      )
+      .max(50, "En fazla 50 hedef kitle kuralı eklenebilir."),
+  })
+  .superRefine((value, ctx) => {
+    value.audiences.forEach((rule, index) => {
+      if (rule.type === "ALL" && rule.id) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["audiences", index, "id"],
+          message: "ALL hedefinde id gönderilmemelidir.",
+        });
+      }
+      if (rule.type !== "ALL" && !rule.id) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["audiences", index, "id"],
+          message: "USER, GROUP ve CLASS hedeflerinde id zorunludur.",
+        });
+      }
+    });
+  });
+
+export type SetEventAudiencesInput = z.infer<typeof setEventAudiencesSchema>;

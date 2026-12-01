@@ -571,6 +571,23 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["event_participants"]["Insert"]>;
       };
+      event_audiences: {
+        Row: {
+          id: string;
+          event_id: string;
+          audience_type: "USER" | "GROUP" | "CLASS" | "ALL";
+          audience_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          audience_type: "USER" | "GROUP" | "CLASS" | "ALL";
+          audience_id?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["event_audiences"]["Insert"]>;
+      };
       games: {
         Row: {
           id: string;
