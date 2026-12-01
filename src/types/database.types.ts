@@ -556,6 +556,21 @@ export interface Database {
         };
         Update: Partial<Database["public"]["Tables"]["events"]["Insert"]>;
       };
+      event_participants: {
+        Row: {
+          event_id: string;
+          user_id: string;
+          joined_at: string;
+          left_at: string | null;
+        };
+        Insert: {
+          event_id: string;
+          user_id: string;
+          joined_at?: string;
+          left_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["event_participants"]["Insert"]>;
+      };
       games: {
         Row: {
           id: string;

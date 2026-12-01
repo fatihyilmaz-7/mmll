@@ -53,6 +53,8 @@ const REQUIRED_RLS_TABLES = [
   "notifications",
   "push_subscriptions",
   "notification_preferences",
+  "events",
+  "event_participants",
 ];
 
 const REQUIRED_HELPERS = [
@@ -64,6 +66,7 @@ const REQUIRED_HELPERS = [
   "is_group_owner",
   "is_group_member",
   "is_conversation_member",
+  "can_view_event",
 ];
 
 const failures = [];
