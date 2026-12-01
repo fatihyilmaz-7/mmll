@@ -730,19 +730,38 @@ paths:
   /events:
     get:
       summary: List accessible events
+      description: >
+        Teacher sees own events plus published ones, student sees joined events,
+        SuperAdmin sees all. status=upcoming filters scheduled/live events starting in future.
       tags: [Events]
       security: [{ bearerAuth: [] }]
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [upcoming, live, past] }
+          schema: { type: string, enum: [upcoming, live, past, all], default: all }
+        - name: topicType
+          in: query
+          schema: { type: string, enum: [GAME, FILM, SPEAKING_CLUB, LESSON] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: '#/components/schemas/Event' }
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items: { $ref: '#/components/schemas/EventRecord' }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        '401': { $ref: '#/components/responses/401Unauthorized' }
     post:
       summary: Create event (Multi-step wizard)
       tags: [Events]
@@ -756,7 +775,66 @@ paths:
         '201':
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Event' }
+              schema:
+                type: object
+                properties:
+                  event: { $ref: '#/components/schemas/EventRecord' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+
+  /events/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Get event detail with participants
+      tags: [Events]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event: { $ref: '#/components/schemas/EventDetail' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+    patch:
+      summary: Update event fields and/or lifecycle status
+      description: Valid transitions are draft→scheduled/cancelled, scheduled→live/cancelled, live→ended.
+      tags: [Events]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateEventInput' }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event: { $ref: '#/components/schemas/EventRecord' }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
+    delete:
+      summary: Delete event (SuperAdmin only)
+      tags: [Events]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+        '403': { $ref: '#/components/responses/403Forbidden' }
+        '404': { $ref: '#/components/responses/404NotFound' }
 
   /events/{id}/join:
     post:
@@ -1653,6 +1731,50 @@ components:
         startsAt: { type: string, format: date-time }
         status: { type: string, enum: [draft, scheduled, live, ended, cancelled] }
         coverImageUrl: { type: string }
+    EventRecord:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        topic_type: { type: string, enum: [GAME, FILM, SPEAKING_CLUB, LESSON] }
+        link_kind: { type: string, enum: [INTERNAL_GAME, SPEAKING_ROOM, GOOGLE_MEET] }
+        link_target: { type: string }
+        cover_image_url: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [draft, scheduled, live, ended, cancelled] }
+        created_by: { type: string, format: uuid, nullable: true }
+        max_participants: { type: integer, nullable: true }
+        participant_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    EventDetail:
+      allOf:
+        - $ref: '#/components/schemas/EventRecord'
+        - type: object
+          properties:
+            participants:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  display_name: { type: string }
+                  joined_at: { type: string, format: date-time }
+    UpdateEventInput:
+      type: object
+      properties:
+        title: { type: string, minLength: 3, maxLength: 200 }
+        topicType: { type: string, enum: [GAME, FILM, SPEAKING_CLUB, LESSON] }
+        linkKind: { type: string, enum: [INTERNAL_GAME, SPEAKING_ROOM, GOOGLE_MEET] }
+        linkTarget: { type: string, maxLength: 500 }
+        coverImageUrl: { type: string, format: uri, nullable: true }
+        description: { type: string, maxLength: 2000, nullable: true }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, nullable: true }
+        maxParticipants: { type: integer, minimum: 1, maximum: 500, nullable: true }
+        status: { type: string, enum: [draft, scheduled, live, ended, cancelled] }
     CreateEventInput:
       type: object
       required: [title, topicType, linkKind, linkTarget, startsAt, audience]

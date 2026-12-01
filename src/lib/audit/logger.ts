@@ -40,6 +40,10 @@ export type AuditAction =
   | "MESSAGE_EDITED"
   | "MESSAGE_DELETED"
   | "FILE_UPLOADED"
+  | "EVENT_CREATED"
+  | "EVENT_UPDATED"
+  | "EVENT_STATUS_CHANGED"
+  | "EVENT_DELETED"
   | "SECURITY_POLICY_CHANGED";
 
 export interface AuditLogEntry {
