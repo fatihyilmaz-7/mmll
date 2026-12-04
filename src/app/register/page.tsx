@@ -65,7 +65,10 @@ export default function RegisterPage() {
           LangRoom Hesabı Oluştur
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          İlk oluşturulan kurumsal hesap otomatik olarak <strong className="text-primary-500 dark:text-primary-300">SUPER_ADMIN</strong> yetkisi alır.
+          Yeni kayıt olan tüm kullanıcılar standart{" "}
+          <strong className="text-primary-500 dark:text-primary-300">Öğrenci (STUDENT)</strong>{" "}
+          olarak açılır; Eğitmen veya SuperAdmin yetkileri mevcut SuperAdmin tarafından Yönetim
+          panelinden atanır.
         </p>
       </div>
 

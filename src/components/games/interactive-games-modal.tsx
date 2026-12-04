@@ -5,6 +5,18 @@ import { Check, Volume2, RotateCcw } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { GameHud, GameFinishView } from "@/components/games/game-hud";
 import { usePlatform } from "@/lib/platform/platform-context";
+import {
+  LISTENING_BANK,
+  SENTENCE_BUILDER_BANK,
+  SPELLING_BANK,
+  WORD_MATCH_BANK,
+  shuffleArray,
+  type ListeningChallengeItem,
+  type SentenceBuilderItem,
+  type SpellingChallengeItem,
+  type WordMatchPair,
+} from "@/lib/games/question-bank";
+import { playArcadeSfx } from "@/lib/games/sfx";
 import type { GameAttemptInput, GameSlug } from "@/lib/games/engine";
 
 export type ActiveInteractiveGame =
@@ -18,72 +30,6 @@ interface Props {
   game: ActiveInteractiveGame;
   onClose: () => void;
 }
-
-const WORD_PAIRS = [
-  { id: "p1", en: "Look forward to", tr: "Dört gözle beklemek" },
-  { id: "p2", en: "Give up", tr: "Vazgeçmek" },
-  { id: "p3", en: "Figure out", tr: "Çözmek / Anlamak" },
-  { id: "p4", en: "Carry on", tr: "Devam etmek" },
-  { id: "p5", en: "Put off", tr: "Ertelemek" },
-];
-
-const SENTENCES = [
-  {
-    prompt: "B1 — Present Perfect",
-    words: ["I", "have", "never", "visited", "London", "before."],
-    scrambled: ["visited", "I", "before.", "never", "London", "have"],
-  },
-  {
-    prompt: "B1 — Conditional Type 1",
-    words: ["If", "it", "rains", "tomorrow,", "we", "will", "stay", "home."],
-    scrambled: ["tomorrow,", "stay", "If", "will", "rains", "home.", "it", "we"],
-  },
-  {
-    prompt: "B2 — Passive Voice",
-    words: ["The", "meeting", "was", "postponed", "until", "Monday."],
-    scrambled: ["postponed", "The", "Monday.", "was", "until", "meeting"],
-  },
-  {
-    prompt: "B1 — Modals",
-    words: ["You", "should", "practice", "speaking", "every", "day."],
-    scrambled: ["speaking", "should", "day.", "You", "every", "practice"],
-  },
-];
-
-const LISTENING_ITEMS = [
-  {
-    sentence: "Could you please send me the quarterly report before Friday afternoon?",
-    question: "Konuşmacı raporu ne zamana kadar istiyor?",
-    options: ["Pazartesi sabahı", "Cuma öğleden önce", "Salı akşamı", "Hafta sonu"],
-    correctIndex: 1,
-  },
-  {
-    sentence: "The train to Edinburgh departs from platform nine at quarter past eight.",
-    question: "Edinburgh treni saat kaçta ve hangi perondan kalkıyor?",
-    options: ["08:15 — 9. Peron", "08:45 — 6. Peron", "07:45 — 9. Peron", "09:15 — 8. Peron"],
-    correctIndex: 0,
-  },
-  {
-    sentence: "Although the weather was freezing, we decided to walk along the river.",
-    question: "Soğuk havaya rağmen ne yapmaya karar verdiler?",
-    options: ["Müze gezmek", "Evde kalmak", "Nehir kenarında yürümek", "Taksi çağırmak"],
-    correctIndex: 2,
-  },
-  {
-    sentence: "Remember to double-check your passport before leaving for the airport.",
-    question: "Havaalanına çıkmadan önce neyi kontrol etmeleri hatırlatılıyor?",
-    options: ["Bavul ağırlığı", "Pasaport", "Otel rezervasyonu", "Uçuş kapısı"],
-    correctIndex: 1,
-  },
-];
-
-const SPELLING_ITEMS = [
-  { word: "environment", hint: "Çevre, doğal ortam (11 harf)" },
-  { word: "necessary", hint: "Gerekli, zorunlu (9 harf)" },
-  { word: "pronunciation", hint: "Telaffuz (13 harf)" },
-  { word: "accommodation", hint: "Konaklama (13 harf)" },
-  { word: "entrepreneur", hint: "Girişimci (12 harf)" },
-];
 
 const GAME_TITLES: Record<Exclude<ActiveInteractiveGame, null>, string> = {
   "word-match": "Word Match — Phrasal Verbs",
@@ -107,24 +53,30 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
   const [elapsed, setElapsed] = React.useState(0);
   const [finished, setFinished] = React.useState(false);
   const [score, setScore] = React.useState(0);
-  const [maxScore, setMaxScore] = React.useState(5);
+  const [maxScore, setMaxScore] = React.useState(6);
   const [streak, setStreak] = React.useState(0);
   const attemptsRef = React.useRef<GameAttemptInput[]>([]);
   const stepStartRef = React.useRef<number>(Date.now());
 
-  // Word Match state
+  // Dynamic round state per game
+  const [wordWaves, setWordWaves] = React.useState<WordMatchPair[][]>([]);
+  const [wordWaveIdx, setWordWaveIdx] = React.useState(0);
+  const [shuffledTrOrder, setShuffledTrOrder] = React.useState<WordMatchPair[]>([]);
   const [selectedEn, setSelectedEn] = React.useState<string | null>(null);
   const [matchedIds, setMatchedIds] = React.useState<string[]>([]);
   const [wrongFlash, setWrongFlash] = React.useState<string | null>(null);
 
-  // Sentence Builder state
+  const [sentences, setSentences] = React.useState<
+    Array<SentenceBuilderItem & { scrambled: string[] }>
+  >([]);
   const [sentIdx, setSentIdx] = React.useState(0);
   const [pickedWords, setPickedWords] = React.useState<string[]>([]);
+  const [sentFeedback, setSentFeedback] = React.useState<string | null>(null);
 
-  // Listening state
+  const [listeningItems, setListeningItems] = React.useState<ListeningChallengeItem[]>([]);
   const [listenIdx, setListenIdx] = React.useState(0);
 
-  // Spelling state
+  const [spellingItems, setSpellingItems] = React.useState<SpellingChallengeItem[]>([]);
   const [spellIdx, setSpellIdx] = React.useState(0);
   const [spellInput, setSpellInput] = React.useState("");
 
@@ -140,11 +92,34 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
     setWrongFlash(null);
     setSentIdx(0);
     setPickedWords([]);
+    setSentFeedback(null);
     setListenIdx(0);
     setSpellIdx(0);
     setSpellInput("");
-    if (game === "word-match" || game === "speed-spelling") setMaxScore(5);
-    else setMaxScore(4);
+
+    if (game === "word-match") {
+      const picked = shuffleArray(WORD_MATCH_BANK).slice(0, 12);
+      const wave1 = picked.slice(0, 6);
+      const wave2 = picked.slice(6, 12);
+      setWordWaves([wave1, wave2]);
+      setWordWaveIdx(0);
+      setShuffledTrOrder(shuffleArray(wave1));
+      setMaxScore(12);
+    } else if (game === "sentence-builder") {
+      const picked = shuffleArray(SENTENCE_BUILDER_BANK)
+        .slice(0, 6)
+        .map((s) => ({ ...s, scrambled: shuffleArray(s.words) }));
+      setSentences(picked);
+      setMaxScore(picked.length);
+    } else if (game === "listening-challenge") {
+      const picked = shuffleArray(LISTENING_BANK).slice(0, 6);
+      setListeningItems(picked);
+      setMaxScore(picked.length);
+    } else if (game === "speed-spelling") {
+      const picked = shuffleArray(SPELLING_BANK).slice(0, 8);
+      setSpellingItems(picked);
+      setMaxScore(picked.length);
+    }
   }, [game]);
 
   React.useEffect(() => {
@@ -162,18 +137,18 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
       setScore(finalScore);
       setMaxScore(totalQuestions);
       setFinished(true);
+      playArcadeSfx("win");
 
       const mistakes = attemptsRef.current
         .filter((a) => !a.isCorrect)
-        .map((a) => a.expectedAnswer);
+        .map((a) => `${a.promptText} -> ${a.expectedAnswer}`);
 
-      // Persist directly to real SQLite database
       void fetch("/api/platform/games", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           gameSlug,
-          gameTitle: gameSlug === "quiz-battle" ? "Quiz Battle" : GAME_TITLES[gameSlug],
+          gameTitle: GAME_TITLES[gameSlug as Exclude<ActiveInteractiveGame, null>],
           topic,
           score: finalScore,
           totalQuestions,
@@ -190,34 +165,45 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
   if (!game) return null;
 
   const title = GAME_TITLES[game];
+  const activeWave = wordWaves[wordWaveIdx] || [];
 
-  // --- WORD MATCH HANDLER ---
-  const handlePickTr = (pair: (typeof WORD_PAIRS)[number]) => {
+  // --- WORD MATCH HANDLER (2 WAVES OF 6 PAIRS = 12 MATCHES) ---
+  const handlePickTr = (pair: WordMatchPair) => {
     if (!selectedEn || matchedIds.includes(pair.id)) return;
     const responseTimeMs = Date.now() - stepStartRef.current;
     stepStartRef.current = Date.now();
 
     const isCorrect = selectedEn === pair.id;
+    const enPair = activeWave.find((p) => p.id === selectedEn);
     attemptsRef.current.push({
       topicSlug: "phrasal-verbs",
-      promptText: WORD_PAIRS.find((p) => p.id === selectedEn)?.en || "",
-      expectedAnswer: pair.tr,
+      promptText: enPair?.en || "",
+      expectedAnswer: enPair?.tr || pair.tr,
       submittedAnswer: pair.tr,
       isCorrect,
       responseTimeMs,
     });
 
     if (isCorrect) {
+      playArcadeSfx("coin");
       const nextMatched = [...matchedIds, pair.id];
       const nextScore = score + 1;
       setMatchedIds(nextMatched);
       setScore(nextScore);
       setStreak((s) => s + 1);
       setSelectedEn(null);
-      if (nextMatched.length === WORD_PAIRS.length) {
-        finalizeGame(nextScore, WORD_PAIRS.length, "Phrasal Verbs", "word-match");
+      if (nextMatched.length === activeWave.length) {
+        if (wordWaveIdx + 1 < wordWaves.length) {
+          const nextIdx = wordWaveIdx + 1;
+          setWordWaveIdx(nextIdx);
+          setMatchedIds([]);
+          setShuffledTrOrder(shuffleArray(wordWaves[nextIdx]));
+        } else {
+          finalizeGame(nextScore, 12, "Phrasal Verbs", "word-match");
+        }
       }
     } else {
+      playArcadeSfx("wrong");
       setStreak(0);
       setWrongFlash(pair.id);
       setTimeout(() => setWrongFlash(null), 500);
@@ -225,8 +211,9 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
   };
 
   // --- SENTENCE BUILDER HANDLER ---
-  const currentSentence = SENTENCES[sentIdx];
+  const currentSentence = sentences[sentIdx];
   const handleCheckSentence = () => {
+    if (!currentSentence) return;
     const submitted = pickedWords.join(" ");
     const expected = currentSentence.words.join(" ");
     const isCorrect = submitted === expected;
@@ -245,18 +232,24 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
     const nextScore = isCorrect ? score + 1 : score;
     setScore(nextScore);
     setStreak(isCorrect ? streak + 1 : 0);
+    playArcadeSfx(isCorrect ? "coin" : "wrong");
+    setSentFeedback(isCorrect ? "Doğru dizilim!" : `Doğrusu: ${expected}`);
 
-    if (sentIdx + 1 >= SENTENCES.length) {
-      finalizeGame(nextScore, SENTENCES.length, "Sentence Structure", "sentence-builder");
-    } else {
-      setSentIdx((i) => i + 1);
-      setPickedWords([]);
-    }
+    window.setTimeout(() => {
+      setSentFeedback(null);
+      if (sentIdx + 1 >= sentences.length) {
+        finalizeGame(nextScore, sentences.length, "Sentence Structure", "sentence-builder");
+      } else {
+        setSentIdx((i) => i + 1);
+        setPickedWords([]);
+      }
+    }, 900);
   };
 
   // --- LISTENING HANDLER ---
-  const currentListen = LISTENING_ITEMS[listenIdx];
+  const currentListen = listeningItems[listenIdx];
   const handleAnswerListen = (optionIdx: number) => {
+    if (!currentListen) return;
     const isCorrect = optionIdx === currentListen.correctIndex;
     const responseTimeMs = Date.now() - stepStartRef.current;
     stepStartRef.current = Date.now();
@@ -273,18 +266,20 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
     const nextScore = isCorrect ? score + 1 : score;
     setScore(nextScore);
     setStreak(isCorrect ? streak + 1 : 0);
+    playArcadeSfx(isCorrect ? "coin" : "wrong");
 
-    if (listenIdx + 1 >= LISTENING_ITEMS.length) {
-      finalizeGame(nextScore, LISTENING_ITEMS.length, "Listening Comprehension", "listening-challenge");
+    if (listenIdx + 1 >= listeningItems.length) {
+      finalizeGame(nextScore, listeningItems.length, "Listening Comprehension", "listening-challenge");
     } else {
       setListenIdx((i) => i + 1);
     }
   };
 
   // --- SPEED SPELLING HANDLER ---
-  const currentSpell = SPELLING_ITEMS[spellIdx];
+  const currentSpell = spellingItems[spellIdx];
   const handleCheckSpell = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentSpell) return;
     const cleaned = spellInput.trim().toLowerCase();
     const isCorrect = cleaned === currentSpell.word.toLowerCase();
     const responseTimeMs = Date.now() - stepStartRef.current;
@@ -302,10 +297,11 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
     const nextScore = isCorrect ? score + 1 : score;
     setScore(nextScore);
     setStreak(isCorrect ? streak + 1 : 0);
+    playArcadeSfx(isCorrect ? "coin" : "wrong");
     setSpellInput("");
 
-    if (spellIdx + 1 >= SPELLING_ITEMS.length) {
-      finalizeGame(nextScore, SPELLING_ITEMS.length, "Academic Spelling", "speed-spelling");
+    if (spellIdx + 1 >= spellingItems.length) {
+      finalizeGame(nextScore, spellingItems.length, "Academic Spelling", "speed-spelling");
     } else {
       setSpellIdx((i) => i + 1);
     }
@@ -313,7 +309,7 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
 
   const currentStep =
     game === "word-match"
-      ? matchedIds.length
+      ? wordWaveIdx * 6 + matchedIds.length
       : game === "sentence-builder"
         ? sentIdx
         : game === "listening-challenge"
@@ -344,54 +340,60 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
 
           {/* 1. WORD MATCH */}
           {game === "word-match" ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold uppercase text-slate-400">English</p>
-                {WORD_PAIRS.map((pair) => {
-                  const done = matchedIds.includes(pair.id);
-                  const active = selectedEn === pair.id;
-                  return (
-                    <button
-                      key={pair.id}
-                      type="button"
-                      disabled={done}
-                      onClick={() => setSelectedEn(pair.id)}
-                      className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
-                        done
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 opacity-60"
-                          : active
-                            ? "border-primary-500 bg-primary-50 text-primary-700 ring-2 ring-primary-500/20"
-                            : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900"
-                      }`}
-                    >
-                      {pair.en}
-                    </button>
-                  );
-                })}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-bold text-[#086288] dark:text-[#97D7FF]">
+                <span>Tur {wordWaveIdx + 1} / {wordWaves.length}</span>
+                <span>Eşleştirilen: {matchedIds.length} / {activeWave.length}</span>
               </div>
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold uppercase text-slate-400">Türkçe</p>
-                {[...WORD_PAIRS].reverse().map((pair) => {
-                  const done = matchedIds.includes(pair.id);
-                  const isWrong = wrongFlash === pair.id;
-                  return (
-                    <button
-                      key={pair.id}
-                      type="button"
-                      disabled={done}
-                      onClick={() => handlePickTr(pair)}
-                      className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition ${
-                        done
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 opacity-60"
-                          : isWrong
-                            ? "border-rose-500 bg-rose-50 text-rose-700"
-                            : "border-slate-200 bg-white hover:border-primary-300 dark:border-slate-700 dark:bg-slate-900"
-                      }`}
-                    >
-                      {pair.tr}
-                    </button>
-                  );
-                })}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-2">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">English</p>
+                  {activeWave.map((pair) => {
+                    const done = matchedIds.includes(pair.id);
+                    const active = selectedEn === pair.id;
+                    return (
+                      <button
+                        key={pair.id}
+                        type="button"
+                        disabled={done}
+                        onClick={() => setSelectedEn(pair.id)}
+                        className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
+                          done
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 opacity-60 dark:border-emerald-800 dark:bg-emerald-950/40"
+                            : active
+                              ? "border-[#086288] bg-[#97D7FF]/25 text-[#086288] ring-2 ring-[#4D8DBA]/30 dark:text-white"
+                              : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900"
+                        }`}
+                      >
+                        {pair.en}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="space-y-2">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Türkçe</p>
+                  {shuffledTrOrder.map((pair) => {
+                    const done = matchedIds.includes(pair.id);
+                    const isWrong = wrongFlash === pair.id;
+                    return (
+                      <button
+                        key={pair.id}
+                        type="button"
+                        disabled={done}
+                        onClick={() => handlePickTr(pair)}
+                        className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition ${
+                          done
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 opacity-60 dark:border-emerald-800 dark:bg-emerald-950/40"
+                            : isWrong
+                              ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950/50"
+                              : "border-slate-200 bg-white hover:border-[#086288] dark:border-slate-700 dark:bg-slate-900"
+                        }`}
+                      >
+                        {pair.tr}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           ) : null}
@@ -399,8 +401,10 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
           {/* 2. SENTENCE BUILDER */}
           {game === "sentence-builder" && currentSentence ? (
             <div className="space-y-3">
-              <p className="text-xs font-semibold text-primary-600">{currentSentence.prompt}</p>
-              <div className="min-h-[60px] rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 p-2.5 flex flex-wrap gap-1.5 dark:border-slate-700 dark:bg-slate-950">
+              <p className="text-xs font-bold text-[#086288] dark:text-[#97D7FF]">
+                {currentSentence.prompt}
+              </p>
+              <div className="flex min-h-[64px] flex-wrap gap-1.5 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-950">
                 {pickedWords.length === 0 ? (
                   <span className="text-xs text-slate-400">Kelimelere dokunarak doğru cümleyi kurun...</span>
                 ) : (
@@ -409,7 +413,7 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
                       key={`${word}-${idx}`}
                       type="button"
                       onClick={() => setPickedWords((prev) => prev.filter((_, i) => i !== idx))}
-                      className="rounded-lg bg-primary-600 px-2.5 py-1 text-xs font-semibold text-white"
+                      className="rounded-lg bg-[#086288] px-2.5 py-1 text-xs font-semibold text-white"
                     >
                       {word}
                     </button>
@@ -436,6 +440,12 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
                 })}
               </div>
 
+              {sentFeedback ? (
+                <p className="rounded-xl bg-[#FFEFC4]/70 px-3 py-2 text-xs font-bold text-[#086288]">
+                  {sentFeedback}
+                </p>
+              ) : null}
+
               <div className="flex gap-2 pt-1">
                 <Button type="button" variant="outline" size="sm" onClick={() => setPickedWords([])} className="gap-1">
                   <RotateCcw className="h-3.5 w-3.5" /> Temizle
@@ -444,7 +454,7 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
                   type="button"
                   size="sm"
                   className="flex-1 gap-1"
-                  disabled={pickedWords.length !== currentSentence.words.length}
+                  disabled={pickedWords.length !== currentSentence.words.length || Boolean(sentFeedback)}
                   onClick={handleCheckSentence}
                 >
                   <Check className="h-3.5 w-3.5" /> Kontrol Et
@@ -471,7 +481,7 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
                   variant="outline"
                   size="sm"
                   className="gap-1.5"
-                  onClick={() => speakEnglish(currentListen.sentence, 0.7)}
+                  onClick={() => speakEnglish(currentListen.sentence, 0.72)}
                 >
                   <Volume2 className="h-4 w-4" /> Yavaş (0.7x)
                 </Button>
@@ -485,7 +495,7 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
                     key={opt}
                     type="button"
                     onClick={() => handleAnswerListen(idx)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-xs font-medium hover:border-primary-500 hover:bg-primary-50/40 dark:border-slate-700 dark:bg-slate-900"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-xs font-medium hover:border-[#086288] hover:bg-[#97D7FF]/15 dark:border-slate-700 dark:bg-slate-900"
                   >
                     {opt}
                   </button>
@@ -497,8 +507,15 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
           {/* 4. SPEED SPELLING */}
           {game === "speed-spelling" && currentSpell ? (
             <form onSubmit={handleCheckSpell} className="space-y-3">
-              <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{currentSpell.hint}</p>
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    {currentSpell.hint}
+                  </span>
+                  <span className="rounded-full bg-[#FFEFC4] px-2 py-0.5 text-[10px] font-bold text-[#086288]">
+                    {currentSpell.cefr}
+                  </span>
+                </div>
                 <Button
                   type="button"
                   size="sm"
@@ -515,10 +532,10 @@ export function InteractiveGamesModal({ game, onClose }: Props) {
                 onChange={(e) => setSpellInput(e.target.value)}
                 placeholder="İngilizce kelimeyi yazın..."
                 autoFocus
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-mono dark:border-slate-700 dark:bg-slate-950"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm dark:border-slate-700 dark:bg-slate-950"
               />
               <Button type="submit" className="w-full" disabled={!spellInput.trim()}>
-                Gönder ({spellIdx + 1}/{SPELLING_ITEMS.length})
+                Gönder ({spellIdx + 1}/{spellingItems.length})
               </Button>
             </form>
           ) : null}

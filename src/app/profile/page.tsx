@@ -24,7 +24,6 @@ import { getRankProgress, isExemptFromStudentRank } from "@/lib/ranks";
 import {
   RankAvatarFrame,
   RankBanner,
-  RankCrestSvg,
   RankShowcaseGrid,
 } from "@/components/profile/rank-system";
 import { ProfileEditSheet } from "@/components/profile/profile-edit-sheet";
@@ -153,19 +152,14 @@ export default function ProfilePage() {
               </div>
 
               <div className="min-w-0 pt-1 sm:pb-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-black text-slate-900 dark:text-white sm:text-2xl">
-                    {user.name}
-                  </h1>
-                  {!isStaffMember ? <RankCrestSvg rank={rankProgress.current} size={24} /> : null}
-                </div>
+                <h1 className="text-xl font-black text-slate-900 dark:text-white sm:text-2xl">
+                  {user.name}
+                </h1>
 
-                {/* No raw email displayed publicly — staff see Staff Role + Language, students see Rank + Language */}
+                {/* No raw email and no rank badges stamped on banner — show Role + Target Language cleanly */}
                 <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#086288] dark:text-[#97D7FF]">
                   <span>
-                    {isStaffMember
-                      ? "Eğitmen & Yönetim Hesabı"
-                      : `Seviye ${rankProgress.current.level}: ${rankProgress.current.name}`}
+                    {isStaffMember ? "Eğitmen & Yönetim Hesabı" : "Öğrenci Profili"}
                   </span>
                   <span>·</span>
                   <span className="inline-flex items-center gap-1">
@@ -248,13 +242,6 @@ export default function ProfilePage() {
           </div>
         </div>
       </div>
-
-      {/* Automatic 10-Level Rank Roadmap (Students only) */}
-      {!isStaffMember ? (
-        <Card className="p-5 sm:p-6">
-          <RankShowcaseGrid xpPoints={user.xpPoints} />
-        </Card>
-      ) : null}
 
       {/* Goals Summary, Attended Events & Freeze / Destroy Controls */}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -389,6 +376,13 @@ export default function ProfilePage() {
         initialTab={sheetTab}
         onClose={() => setSheetOpen(false)}
       />
+
+      {/* Student Rank Roadmap placed cleanly BELOW profile content (hidden from banner & staff) */}
+      {!isStaffMember ? (
+        <Card className="p-5 sm:p-6">
+          <RankShowcaseGrid xpPoints={user.xpPoints} />
+        </Card>
+      ) : null}
     </div>
   );
 }

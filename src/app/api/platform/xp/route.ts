@@ -8,12 +8,12 @@ import {
 } from "@/lib/ranks";
 import {
   getDbClient,
-  getScopedStudentIds,
   getSessionPlatformUser,
   isStaff,
-  isSuperAdmin,
   logPlatformActivity,
 } from "@/lib/supabase/platform-db";
+
+const CEFR_ENUM = z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]);
 
 const xpActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -25,7 +25,21 @@ const xpActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("level_up"),
     targetUserId: z.string().min(1),
-    targetLevel: z.number().int().min(2).max(10).optional(),
+    targetLevel: z.number().int().min(1).max(10).optional(),
+    note: z.string().max(240).optional().default(""),
+  }),
+  z.object({
+    action: z.literal("set_rank_level"),
+    targetUserId: z.string().min(1),
+    rankLevel: z.number().int().min(1).max(10),
+    exactXp: z.number().int().min(0).max(5_000_000).optional(),
+    note: z.string().max(240).optional().default(""),
+  }),
+  z.object({
+    action: z.literal("set_cefr_level"),
+    targetUserId: z.string().min(1),
+    currentLevel: CEFR_ENUM,
+    targetLevel: CEFR_ENUM.optional(),
     note: z.string().max(240).optional().default(""),
   }),
 ]);
@@ -37,7 +51,7 @@ export async function POST(req: NextRequest) {
   }
   if (!isStaff(actor)) {
     return NextResponse.json(
-      { error: "Ek puan veya seviye atlatma yetkisi yalnızca öğretmen ve yöneticilere aittir." },
+      { error: "Seviye ve XP belirleme yetkisi yalnızca Öğretmen ve SuperAdmin hesaplarına aittir." },
       { status: 403 }
     );
   }
@@ -60,21 +74,10 @@ export async function POST(req: NextRequest) {
   const d = parsed.data;
   const db = getDbClient();
 
-  // Check teacher scope when actor is not SuperAdmin
-  if (!isSuperAdmin(actor)) {
-    const scopedIds = await getScopedStudentIds(actor);
-    if (!scopedIds.includes(d.targetUserId)) {
-      return NextResponse.json(
-        { error: "Bu öğrenciye XP veya seviye atama yetkiniz bulunmuyor (kendi sınıf/grubunuzda olmalı)." },
-        { status: 403 }
-      );
-    }
-  }
-
   const [{ data: targetRow }, { data: roleRows }] = await Promise.all([
     db
       .from("users")
-      .select("id, display_name, email, xp_points")
+      .select("id, display_name, email, xp_points, current_level, target_level")
       .eq("id", d.targetUserId)
       .maybeSingle(),
     db.from("user_roles").select("role").eq("user_id", d.targetUserId),
@@ -84,15 +87,65 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Kullanıcı bulunamadı." }, { status: 404 });
   }
 
+  const targetName = String(targetRow.display_name || targetRow.email || "Öğrenci");
   const targetRoles = (roleRows || []).map((r: { role: string }) => String(r.role));
+
+  // Handle CEFR proficiency level assignment by SuperAdmin or Teacher
+  if (d.action === "set_cefr_level") {
+    const updates: Record<string, unknown> = {
+      current_level: d.currentLevel,
+      updated_at: new Date().toISOString(),
+    };
+    if (d.targetLevel) {
+      updates.target_level = d.targetLevel;
+    }
+
+    const { error: cefrErr } = await db
+      .from("users")
+      .update(updates)
+      .eq("id", d.targetUserId);
+
+    if (cefrErr) {
+      return NextResponse.json({ error: cefrErr.message }, { status: 400 });
+    }
+
+    const reasonSuffix = d.note.trim() ? ` (${d.note.trim()})` : "";
+    await Promise.all([
+      db.from("notifications").insert({
+        user_id: d.targetUserId,
+        type: "system",
+        payload: {
+          title: `Dil Seviyeniz Güncellendi: ${d.currentLevel}`,
+          body: `${actor.name} tarafından mevcut CEFR seviyeniz ${d.currentLevel}${
+            d.targetLevel ? ` (Hedef: ${d.targetLevel})` : ""
+          } olarak belirlendi${reasonSuffix}.`,
+        },
+      }),
+      logPlatformActivity({
+        user: actor,
+        eventType: "STAFF_CEFR_UPDATED",
+        details: `${targetName} dil seviyesi ${d.currentLevel}${
+          d.targetLevel ? ` -> ${d.targetLevel}` : ""
+        } olarak belirlendi${reasonSuffix}`,
+      }),
+    ]);
+
+    return NextResponse.json({
+      ok: true,
+      targetUserId: d.targetUserId,
+      targetName,
+      currentLevel: d.currentLevel,
+      targetLevel: d.targetLevel || String(targetRow.target_level || "B1"),
+    });
+  }
+
   if (isExemptFromStudentRank(targetRoles)) {
     return NextResponse.json(
-      { error: "Öğretmen ve SuperAdmin hesaplarında öğrenci seviyesi bulunmaz." },
+      { error: "Öğretmen ve SuperAdmin hesaplarında öğrenci rütbe seviyesi bulunmaz." },
       { status: 400 }
     );
   }
 
-  const targetName = String(targetRow.display_name || targetRow.email || "Öğrenci");
   const currentXp = Math.max(0, Number(targetRow.xp_points || 0));
   const beforeRank = getRankProgress(currentXp).current;
 
@@ -102,6 +155,13 @@ export async function POST(req: NextRequest) {
   if (d.action === "award_xp") {
     grantedXp = d.amount;
     newXp = currentXp + grantedXp;
+  } else if (d.action === "set_rank_level") {
+    const chosenTier = RANK_TIERS.find((t) => t.level === d.rankLevel);
+    if (!chosenTier) {
+      return NextResponse.json({ error: "Geçersiz rütbe seviyesi." }, { status: 400 });
+    }
+    newXp = typeof d.exactXp === "number" ? d.exactXp : chosenTier.minXp;
+    grantedXp = newXp - currentXp;
   } else {
     const currentProgress = getRankProgress(currentXp);
     const chosenTier = d.targetLevel
@@ -115,22 +175,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (currentXp >= chosenTier.minXp) {
-      return NextResponse.json(
-        {
-          error: `${targetName} zaten ${chosenTier.level}. seviye (${chosenTier.name}) puanına (${formatXp(chosenTier.minXp)} XP) ulaşmış durumda.`,
-        },
-        { status: 400 }
-      );
-    }
-
     newXp = chosenTier.minXp;
     grantedXp = newXp - currentXp;
   }
 
   const { error: updateErr } = await db
     .from("users")
-    .update({ xp_points: newXp })
+    .update({ xp_points: newXp, updated_at: new Date().toISOString() })
     .eq("id", d.targetUserId);
 
   if (updateErr) {
@@ -140,6 +191,8 @@ export async function POST(req: NextRequest) {
   const afterRank = getRankProgress(newXp).current;
   const leveledUp = afterRank.level > beforeRank.level;
   const reasonSuffix = d.note.trim() ? ` (${d.note.trim()})` : "";
+  const deltaText =
+    grantedXp >= 0 ? `+${formatXp(grantedXp)} XP` : `${formatXp(Math.abs(grantedXp))} XP düşüldü`;
 
   await Promise.all([
     db.from("notifications").insert({
@@ -148,14 +201,17 @@ export async function POST(req: NextRequest) {
       payload: {
         title: leveledUp
           ? `Seviye Atladın! Yeni Rütbe: ${afterRank.level}. ${afterRank.name}`
-          : `+${formatXp(grantedXp)} XP Kazandın!`,
-        body: `${actor.name} tarafından hesabına +${formatXp(grantedXp)} XP eklendi${reasonSuffix}. Toplam XP: ${formatXp(newXp)}.`,
+          : `Rütbe & Puan Güncellendi: ${afterRank.level}. ${afterRank.name}`,
+        body: `${actor.name} tarafından rütbe puanınız güncellendi (${deltaText})${reasonSuffix}. Toplam XP: ${formatXp(newXp)}.`,
       },
     }),
     logPlatformActivity({
       user: actor,
-      eventType: d.action === "level_up" ? "STAFF_LEVEL_UP" : "STAFF_XP_GRANTED",
-      details: `${targetName} kullanıcısına +${formatXp(grantedXp)} XP verildi (${beforeRank.name} -> ${afterRank.name}, Toplam: ${formatXp(newXp)} XP)${reasonSuffix}`,
+      eventType:
+        d.action === "level_up" || d.action === "set_rank_level"
+          ? "STAFF_LEVEL_SET"
+          : "STAFF_XP_GRANTED",
+      details: `${targetName} rütbe/XP güncellendi (${deltaText}, ${beforeRank.name} -> ${afterRank.name}, Toplam: ${formatXp(newXp)} XP)${reasonSuffix}`,
     }),
   ]);
 

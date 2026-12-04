@@ -67,7 +67,12 @@ export async function POST(req: NextRequest) {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    const { error: createErr } = await adminAuth.auth.admin.createUser({
+    const { count: existingAdmins } = await adminAuth
+      .from("user_roles")
+      .select("*", { count: "exact", head: true })
+      .eq("role", "SUPER_ADMIN");
+
+    const { data: createdData, error: createErr } = await adminAuth.auth.admin.createUser({
       email,
       password: parsed.data.password,
       email_confirm: true,
@@ -83,6 +88,14 @@ export async function POST(req: NextRequest) {
         },
         { status: 409 }
       );
+    }
+
+    // Explicitly guarantee every newly registered user starts strictly as STUDENT when a SuperAdmin already exists
+    if ((existingAdmins ?? 0) > 0 && createdData.user?.id) {
+      await adminAuth.from("user_roles").delete().eq("user_id", createdData.user.id);
+      await adminAuth
+        .from("user_roles")
+        .upsert({ user_id: createdData.user.id, role: "STUDENT" }, { onConflict: "user_id,role" });
     }
 
     const ssrClient = getServerAuthClient();

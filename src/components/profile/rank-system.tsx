@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, Lock, Shield, Sparkles, Trophy } from "lucide-react";
+import { Check, Lock, Sparkles, Trophy } from "lucide-react";
 import {
   RANK_TIERS,
   formatXp,
@@ -9,6 +9,7 @@ import {
   isExemptFromStudentRank,
   type RankTier,
 } from "@/lib/ranks";
+import type { LeaderboardStudentDTO } from "@/lib/platform/platform-context";
 import { cn } from "@/lib/utils";
 
 /**
@@ -335,9 +336,8 @@ function RankBannerPattern({ rank }: { rank: RankTier }) {
 }
 
 /**
- * Dynamic themed banner displayed behind the profile avatar:
- * - Teachers & SuperAdmins receive a clean executive/staff banner without student XP levels.
- * - Students receive their live earned rank banner (without preview mode or XP progress bar).
+ * Pure themed visual banner displayed behind the profile avatar:
+ * Zero rank pills or text stamped over the banner surface; pure gradient, texture & rank animation only.
  */
 export function RankBanner({
   xpPoints,
@@ -349,33 +349,18 @@ export function RankBanner({
   const isStaffMember = isExemptFromStudentRank(roles);
 
   if (isStaffMember) {
-    const isAdmin = roles?.includes("SUPER_ADMIN");
-    const isTeacher = roles?.includes("TEACHER");
-    const staffLabel =
-      isAdmin && isTeacher ? "SuperAdmin · Eğitmen" : isAdmin ? "SuperAdmin Yönetim" : "Eğitmen";
-
     return (
       <div
         style={{
           background: "linear-gradient(135deg, #041E2B 0%, #086288 55%, #4D8DBA 100%)",
         }}
-        className="relative flex h-32 flex-col justify-between overflow-hidden px-5 py-3.5 text-white sm:h-40 sm:px-7"
+        className="relative h-28 overflow-hidden sm:h-36"
+        aria-hidden="true"
       >
-        <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-20" viewBox="0 0 800 160" preserveAspectRatio="none" aria-hidden="true">
+        <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-25" viewBox="0 0 800 160" preserveAspectRatio="none">
           <path d="M0 95 C 180 50, 340 135, 520 85 C 650 50, 740 110, 800 80 L 800 160 L 0 160 Z" fill="#97D7FF" fillOpacity="0.35" />
           <path d="M0 125 C 210 85, 400 150, 600 105 C 710 80, 765 115, 800 110 L 800 160 L 0 160 Z" fill="#FFEFC4" fillOpacity="0.18" />
         </svg>
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-transparent" />
-
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-950/45 px-3 py-1 backdrop-blur-md">
-            <Shield className="h-4 w-4 text-[#FFEFC4]" />
-            <span className="text-xs font-black tracking-wide text-white">{staffLabel}</span>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/40 px-2.5 py-1 text-[11px] font-bold text-[#FFEFC4] backdrop-blur-md">
-            Ocean Academy Akademik Kadro
-          </span>
-        </div>
       </div>
     );
   }
@@ -401,34 +386,10 @@ export function RankBanner({
               ? "inset 0 0 36px rgba(255, 255, 255, 0.35)"
               : undefined,
       }}
-      className={cn(
-        "relative flex h-32 flex-col justify-between overflow-hidden px-5 py-3.5 text-white transition-all sm:h-40 sm:px-7",
-        tierAnimationClass
-      )}
+      className={cn("relative h-28 overflow-hidden transition-all sm:h-36", tierAnimationClass)}
+      aria-label={`Rütbe Rengi: Seviye ${displayRank.level} ${displayRank.name}`}
     >
       <RankBannerPattern rank={displayRank} />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/55 via-slate-950/15 to-transparent" />
-
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-950/45 px-3 py-1 backdrop-blur-md">
-          <RankCrestSvg
-            rank={displayRank}
-            size={22}
-            className={displayRank.animationTier === "animated" ? "rank-diamond-sparkle" : undefined}
-          />
-          <span className="text-xs font-black tracking-wide text-white">
-            Seviye {displayRank.level} · {displayRank.name}
-          </span>
-          <span className="hidden rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white/90 sm:inline">
-            {displayRank.animationLabel}
-          </span>
-        </div>
-
-        <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/40 px-2.5 py-1 text-[11px] font-bold text-[#FFEFC4] backdrop-blur-md">
-          <Sparkles className="h-3 w-3" />
-          {displayRank.themeLabel}
-        </span>
-      </div>
     </div>
   );
 }
@@ -543,7 +504,72 @@ export function HomeXpProgressCard({ xpPoints }: { xpPoints: number }) {
 }
 
 /**
- * Automatic 10-Level Rank Roadmap (read-only showcase without preview mode).
+ * Student Puan Sıralaması (Academy Leaderboard) shown cleanly on the Home Screen.
+ */
+export function HomeLeaderboardCard({
+  students,
+  currentUserId,
+}: {
+  students: LeaderboardStudentDTO[];
+  currentUserId: string;
+}) {
+  if (!students || students.length === 0) return null;
+
+  return (
+    <div className="studio-card p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Trophy className="h-4 w-4 text-[#086288] dark:text-[#FFEFC4]" />
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+            Akademi Puan Sıralaması
+          </h3>
+        </div>
+        <span className="rounded-full bg-[#FFEFC4] px-2.5 py-0.5 text-[10px] font-extrabold text-[#086288]">
+          İlk {Math.min(5, students.length)} Öğrenci
+        </span>
+      </div>
+
+      <div className="space-y-2">
+        {students.slice(0, 5).map((st, idx) => {
+          const r = getRankProgress(st.xpPoints).current;
+          const isMe = st.id === currentUserId;
+          return (
+            <div
+              key={st.id}
+              className={cn(
+                "flex items-center justify-between gap-2 rounded-2xl border px-3 py-2",
+                isMe
+                  ? "border-[#086288] bg-[#FFEFC4]/45 dark:border-[#FFEFC4]/45 dark:bg-[#086288]/55"
+                  : "border-[#4D8DBA]/15 bg-[#F4F9FD]/75 dark:border-[#97D7FF]/10 dark:bg-[#03141E]/75"
+              )}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#086288] text-[11px] font-black text-[#FFEFC4]">
+                  {idx + 1}
+                </span>
+                <RankCrestSvg rank={r} size={20} />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                    {st.name} {isMe ? "(Sen)" : ""}
+                  </p>
+                  <p className="text-[10px] font-semibold text-[#4D8DBA] dark:text-[#97D7FF]">
+                    {r.level}. {r.shortName} · CEFR {st.currentLevel}
+                  </p>
+                </div>
+              </div>
+              <span className="tabular-nums shrink-0 text-xs font-black text-[#086288] dark:text-[#FFEFC4]">
+                {formatXp(st.xpPoints)} XP
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Automatic 10-Level Rank Roadmap (read-only showcase placed cleanly below profile cards).
  */
 export function RankShowcaseGrid({ xpPoints }: { xpPoints: number }) {
   const { current } = getRankProgress(xpPoints);

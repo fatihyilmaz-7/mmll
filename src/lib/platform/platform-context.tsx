@@ -178,6 +178,15 @@ export interface PersonSummaryDTO {
   lastSeenAt: string;
 }
 
+export interface LeaderboardStudentDTO {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  xpPoints: number;
+  currentLevel: string;
+  targetLevel: string;
+}
+
 export interface PlatformSnapshot {
   user: PlatformUser;
   permissions: TeacherPermissionDTO;
@@ -189,6 +198,7 @@ export interface PlatformSnapshot {
   groups: GroupDTO[];
   teachers: PersonSummaryDTO[];
   visibleStudents: PersonSummaryDTO[];
+  studentLeaderboard: LeaderboardStudentDTO[];
   myGameResults: GameResultDTO[];
   staffGameResults: GameResultDTO[];
   vocabulary: VocabularyItemDTO[];

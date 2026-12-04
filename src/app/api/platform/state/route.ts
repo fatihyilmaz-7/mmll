@@ -147,13 +147,28 @@ export async function GET() {
     });
   }
 
-  const teachers = Array.from(userMap.values()).filter((u) => u.roles.includes("TEACHER"));
-  const visibleStudents = Array.from(userMap.values()).filter(
-    (u) => !isExemptFromStudentRank(u.roles) && scopedSet.has(u.id)
-  );
-
-  // Teacher permissions
+  // Staff (Teachers & SuperAdmins) need visibility over active students to set CEFR levels, XP and assign classes
+  const allStudents = Array.from(userMap.values()).filter((u) => !isExemptFromStudentRank(u.roles));
   const permRow = permRes.data as Record<string, unknown> | null;
+  const maxVisibleLimit = permRow ? Number(permRow.max_students_visible || 100) : superAdmin ? 1000 : 100;
+  const visibleStudents = staff
+    ? superAdmin
+      ? allStudents
+      : allStudents.slice(0, maxVisibleLimit)
+    : allStudents.filter((u) => scopedSet.has(u.id));
+  const studentLeaderboard = [...allStudents]
+    .sort((a, b) => b.xpPoints - a.xpPoints)
+    .slice(0, 10)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      avatarUrl: s.avatarUrl,
+      xpPoints: s.xpPoints,
+      currentLevel: s.currentLevel,
+      targetLevel: s.targetLevel,
+    }));
+
+  const teachers = Array.from(userMap.values()).filter((u) => u.roles.includes("TEACHER"));
   const permissions = permRow
     ? {
         profileName: String(permRow.profile_name || "Standard"),
@@ -583,6 +598,7 @@ export async function GET() {
     groups,
     teachers,
     visibleStudents,
+    studentLeaderboard,
     myGameResults,
     staffGameResults,
     vocabulary,

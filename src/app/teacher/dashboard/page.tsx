@@ -380,7 +380,7 @@ export default function TeacherDashboardPage() {
                         }
                         className="ml-auto h-8 px-2.5 text-xs"
                       >
-                        Özel Puan / Seç
+                        CEFR & Rütbe Belirle
                       </Button>
                     </div>
                   </div>

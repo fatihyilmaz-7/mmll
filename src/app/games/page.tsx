@@ -20,10 +20,13 @@ import {
   Brain,
   Clock3,
   Compass,
+  Flame,
   Gamepad2,
   Grid3X3,
+  Layers,
   Play,
   Rocket,
+  SearchCheck,
   Sparkles,
   SpellCheck,
   Target,
@@ -31,6 +34,7 @@ import {
   Timer,
   Trophy,
   Users,
+  Volume2,
 } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { QuizGameModal } from "@/components/games/quiz-game-modal";
@@ -44,6 +48,10 @@ import {
   ArcadeCanvasGamesModal,
   type ExtraArcadeSlug,
 } from "@/components/games/arcade-canvas-games-modal";
+import {
+  ProSkillGamesModal,
+  type ProSkillGameSlug,
+} from "@/components/games/pro-skill-games-modal";
 import {
   GAME_TOPICS,
   type CefrFilter,
@@ -143,6 +151,63 @@ const CLASSIC_SKILL_GAMES = [
   },
 ];
 
+const PRO_CHALLENGE_GAMES = [
+  {
+    id: "word-sprint-survival" as const,
+    title: "Word Sprint: 60 Sn Hayatta Kalma",
+    badge: "60s SURVIVAL",
+    description:
+      "60 saniyelik geri sayım ve 3 can! Ardışık doğru cevaplarla seri çarpanını artır ve 15 zorlu dalgayı aş.",
+    gradient: "from-rose-600 via-orange-600 to-amber-500",
+    icon: Flame,
+  },
+  {
+    id: "error-detective" as const,
+    title: "Grammar Error Detective (Hata Avcısı)",
+    badge: "B1–C1 DETECTOR",
+    description:
+      "IELTS ve akademik cümlelerdeki gizli gramer hatasını 4 bölüm arasından bul ve kuralı gör.",
+    gradient: "from-[#062B3D] via-[#086288] to-[#2677A0]",
+    icon: SearchCheck,
+  },
+  {
+    id: "idiom-architect" as const,
+    title: "Idiom & Collocation Lab",
+    badge: "C1 NATIVE LAB",
+    description:
+      "Gerçek iş ve günlük konuşma İngilizcesindeki doğal deyimleri (hit the nail on the head, cut corners vb.) çöz.",
+    gradient: "from-violet-600 via-purple-600 to-fuchsia-600",
+    icon: Sparkles,
+  },
+  {
+    id: "synonym-matrix" as const,
+    title: "Synonym & Antonym Clash",
+    badge: "EŞ / ZIT MATRİSİ",
+    description:
+      "Her turda değişen Eş Anlamlı / Zıt Anlamlı komutuna göre hızlı karar ver, 3 canını kaybetmeden ilerle.",
+    gradient: "from-emerald-600 via-teal-600 to-cyan-600",
+    icon: Layers,
+  },
+  {
+    id: "memory-duo" as const,
+    title: "Memory Flip: Academic Pair Hunter",
+    badge: "4×3 HAFIZA",
+    description:
+      "12 kapalı karttan İngilizce–Türkçe akademik eşleşmeleri en az hamleyle yakala.",
+    gradient: "from-[#4D8DBA] via-[#086288] to-[#041E2B]",
+    icon: Brain,
+  },
+  {
+    id: "dictation-pro" as const,
+    title: "Voice Dictation & Cloze Pro",
+    badge: "SESLİ DİKTE",
+    description:
+      "Tam İngilizce cümleyi doğal hızda veya yavaş modda dinle, eksik akademik kelimeyi duyarak hatasız yaz.",
+    gradient: "from-amber-600 via-yellow-600 to-orange-500",
+    icon: Volume2,
+  },
+];
+
 function aggregateTopics(list: GameResultDTO[]) {
   const map = new Map<string, { topic: string; correct: number; total: number }>();
   list.forEach((r) => {
@@ -169,6 +234,8 @@ function GamesContent() {
   const [extraArcade, setExtraArcade] = React.useState<ExtraArcadeSlug>(null);
   const [quizOpen, setQuizOpen] = React.useState(false);
   const [activeClassic, setActiveClassic] = React.useState<ActiveInteractiveGame>(null);
+  const [activePro, setActivePro] = React.useState<ProSkillGameSlug>(null);
+  const [categoryFilter, setCategoryFilter] = React.useState<"ALL" | "ARCADE" | "PRO" | "CLASSIC">("ALL");
   const [mounted, setMounted] = React.useState(false);
 
   React.useEffect(() => setMounted(true), []);
@@ -190,6 +257,15 @@ function GamesContent() {
       slug === "speed-spelling"
     ) {
       setActiveClassic(slug);
+    } else if (
+      slug === "word-sprint-survival" ||
+      slug === "error-detective" ||
+      slug === "idiom-architect" ||
+      slug === "synonym-matrix" ||
+      slug === "memory-duo" ||
+      slug === "dictation-pro"
+    ) {
+      setActivePro(slug);
     }
   }, []);
 
@@ -234,7 +310,7 @@ function GamesContent() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
-              Game Space — 10 İnteraktif & 2D Grafik Oyun
+              Game Space — 16 İnteraktif, Zeka & 2D Arcade Oyun
             </h1>
             {!isExemptFromStudentRank(data.user.roles) ? (
               <Badge variant="success">{formatXp(data.user.xpPoints)} XP</Badge>
@@ -311,7 +387,82 @@ function GamesContent() {
         </Link>
       </div>
 
+      {/* Category Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { key: "ALL", label: "Tüm Oyunlar (16)" },
+            { key: "PRO", label: "Zamanlı & Zeka Düellosu (6 Yeni)" },
+            { key: "ARCADE", label: "2D Canvas Arcade (5)" },
+            { key: "CLASSIC", label: "Dil Becerileri (5)" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setCategoryFilter(tab.key)}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+              categoryFilter === tab.key
+                ? "bg-[#086288] text-[#FFEFC4] shadow"
+                : "border border-[#4D8DBA]/25 bg-white text-slate-700 hover:bg-[#97D7FF]/20 dark:border-[#97D7FF]/15 dark:bg-[#051F2E] dark:text-[#B9DCF2]"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* SECTION 0: NEW PRO CHALLENGES & TIMED DUELS (6 GAMES) */}
+      {categoryFilter === "ALL" || categoryFilter === "PRO" ? (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-1.5 text-sm font-black uppercase tracking-wide text-slate-900 dark:text-white">
+              <Flame className="h-4 w-4 text-rose-500" />
+              Zamanlı & Zeka Odaklı İleri Düzey Oyunlar
+            </h2>
+            <Badge variant="warning">6 Zorlu Düello</Badge>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            {PRO_CHALLENGE_GAMES.map((g) => {
+              const Icon = g.icon;
+              return (
+                <div
+                  key={g.id}
+                  className="group flex flex-col justify-between overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div className={`bg-gradient-to-br ${g.gradient} p-4 text-white`}>
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-full bg-black/25 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider">
+                        {g.badge}
+                      </span>
+                      <Icon className="h-6 w-6 opacity-90" />
+                    </div>
+                    <h3 className="mt-3 text-base font-black tracking-tight">{g.title}</h3>
+                  </div>
+
+                  <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      {g.description}
+                    </p>
+                    <Button
+                      size="sm"
+                      onClick={() => launchSlug(g.id)}
+                      className="w-full gap-1.5"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Düelloyu Başlat
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       {/* SECTION 1: 2D GRAPHICAL & ARCADE CANVAS GAMES */}
+      {categoryFilter === "ALL" || categoryFilter === "ARCADE" ? (
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-1.5 text-sm font-black uppercase tracking-wide text-slate-900 dark:text-white">
@@ -357,8 +508,10 @@ function GamesContent() {
           })}
         </div>
       </section>
+      ) : null}
 
       {/* SECTION 2: CLASSIC SKILL, LISTENING & SPELLING GAMES */}
+      {categoryFilter === "ALL" || categoryFilter === "CLASSIC" ? (
       <section className="space-y-2.5">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white">
           Hızlı Dilbilgisi, Dinleme & Yazım Oyunları (5 Oyun)
@@ -396,6 +549,7 @@ function GamesContent() {
           })}
         </div>
       </section>
+      ) : null}
 
       {/* Topic Performance Chart & Mistakes */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -590,6 +744,12 @@ function GamesContent() {
       <InteractiveGamesModal
         game={activeClassic}
         onClose={() => setActiveClassic(null)}
+      />
+      <ProSkillGamesModal
+        game={activePro}
+        onClose={() => setActivePro(null)}
+        topic={selectedTopic}
+        cefr={selectedCefr}
       />
     </div>
   );

@@ -651,14 +651,122 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <div className="mt-4 overflow-x-auto">
+          {/* Mobile Cards for effortless role & level management */}
+          <div className="mt-4 space-y-3 md:hidden">
+            {filteredUsers.map((u) => {
+              const isStaffUser = isExemptFromStudentRank(u.roles);
+              const studentRank = getRankProgress(u.xpPoints);
+              return (
+                <div
+                  key={u.id}
+                  className="space-y-3 rounded-2xl border border-[#4D8DBA]/25 bg-[#F4F9FD]/60 p-4 dark:border-[#97D7FF]/15 dark:bg-[#03141E]/75"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-slate-900 dark:text-white">{u.name}</p>
+                      <p className="truncate text-xs text-slate-500">{u.email}</p>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => setInspectUser(u)}>
+                      Loglar
+                    </Button>
+                  </div>
+
+                  <div>
+                    <p className="mb-1 text-[10px] font-bold uppercase text-slate-400">
+                      Rol Atama
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(["STUDENT", "TEACHER", "SUPER_ADMIN"] as PlatformRole[]).map((role) => {
+                        const active = u.roles.includes(role);
+                        const roleText =
+                          role === "STUDENT"
+                            ? "Öğrenci"
+                            : role === "TEACHER"
+                              ? "Teacher"
+                              : "SuperAdmin";
+                        return (
+                          <button
+                            key={role}
+                            type="button"
+                            disabled={updatingRoleUserId === u.id}
+                            onClick={() => void handleToggleRole(u, role)}
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition",
+                              active
+                                ? role === "SUPER_ADMIN"
+                                  ? "border-rose-600 bg-rose-600 text-white"
+                                  : role === "TEACHER"
+                                    ? "border-[#086288] bg-[#086288] text-[#FFEFC4]"
+                                    : "border-emerald-600 bg-emerald-600 text-white"
+                                : "border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900"
+                            )}
+                          >
+                            {active && <Check className="h-3 w-3" />}
+                            {roleText}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {isStaffUser ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-200/70 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-[#97D7FF]">
+                      <Shield className="h-3 w-3" />
+                      Eğitmen / Yönetim (Seviyesiz)
+                    </span>
+                  ) : (
+                    <div className="space-y-2 border-t border-[#4D8DBA]/15 pt-2.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1 font-bold text-[#086288] dark:text-[#FFEFC4]">
+                          <RankCrestSvg rank={studentRank.current} size={15} />
+                          {studentRank.current.level}. {studentRank.current.shortName} · CEFR{" "}
+                          {u.currentLevel}
+                        </span>
+                        <span className="tabular-nums font-black text-slate-700 dark:text-white">
+                          {formatXp(u.xpPoints)} XP
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={quickBoostingUserId === u.id}
+                          onClick={() => void handleQuickAwardXp(u, 2500)}
+                          className="rounded-lg bg-[#FFEFC4] px-2.5 py-1.5 text-[11px] font-extrabold text-[#086288]"
+                        >
+                          +2.500 XP
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setXpModalTarget({
+                              id: u.id,
+                              name: u.name,
+                              xpPoints: u.xpPoints,
+                              currentLevel: u.currentLevel,
+                              targetLevel: u.targetLevel,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#086288] px-3 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          <Trophy className="h-3 w-3 text-[#FFEFC4]" />
+                          Seviye & XP Belirle
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 hidden overflow-x-auto md:block">
             <table className="w-full min-w-[700px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
                   <th className="py-2.5 pr-3">Kullanıcı</th>
                   <th className="px-3 py-2.5">Durum</th>
                   <th className="px-3 py-2.5">Rol Atama (Öğretmen / SuperAdmin)</th>
-                  <th className="px-3 py-2.5">Rütbe & XP / Seviye Atlat</th>
+                  <th className="px-3 py-2.5">CEFR / Rütbe & XP Belirle</th>
                   <th className="pl-3 py-2.5 text-right">Hareket Logu</th>
                 </tr>
               </thead>
@@ -735,7 +843,7 @@ export default function AdminDashboardPage() {
                             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#4D8DBA]/25 bg-[#F4F9FD] px-2.5 py-1 text-[11px] font-bold text-[#086288] dark:border-[#97D7FF]/20 dark:bg-[#051F2E] dark:text-[#FFEFC4]">
                               <RankCrestSvg rank={studentRank.current} size={15} />
                               {studentRank.current.level}. {studentRank.current.shortName} ·{" "}
-                              {formatXp(u.xpPoints)} XP
+                              {u.currentLevel} · {formatXp(u.xpPoints)} XP
                             </span>
                             <button
                               type="button"
@@ -759,7 +867,7 @@ export default function AdminDashboardPage() {
                               className="inline-flex items-center gap-1 rounded-lg bg-[#086288] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#064E6D]"
                             >
                               <Trophy className="h-3 w-3 text-[#FFEFC4]" />
-                              XP / Seviye Atlat
+                              Seviye & XP Belirle
                             </button>
                           </div>
                         )}

@@ -32,7 +32,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { usePlatform, type EventDTO } from "@/lib/platform/platform-context";
 import { formatXp, isExemptFromStudentRank } from "@/lib/ranks";
-import { HomeXpProgressCard } from "@/components/profile/rank-system";
+import { HomeLeaderboardCard, HomeXpProgressCard } from "@/components/profile/rank-system";
 
 const TOPIC_DEFAULT_SVG: Record<string, string> = {
   GAME: "/assets/event-defaults/game.svg",
@@ -196,8 +196,16 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 2. STUDENT XP BAR & RANK PROGRESS (Home Screen only, hidden for Teachers/SuperAdmins) */}
-        {!isStaffMember ? <HomeXpProgressCard xpPoints={user.xpPoints} /> : null}
+        {/* 2. STUDENT XP BAR & LEADERBOARD (Home Screen only, hidden for Teachers/SuperAdmins) */}
+        {!isStaffMember ? (
+          <div className="space-y-4">
+            <HomeXpProgressCard xpPoints={user.xpPoints} />
+            <HomeLeaderboardCard
+              students={data.studentLeaderboard || []}
+              currentUserId={user.id}
+            />
+          </div>
+        ) : null}
 
         {/* 3. SPEAKING CLUB LOBBY SUMMARY POST */}
         <Card className="overflow-hidden p-0">
@@ -390,7 +398,7 @@ export default function HomePage() {
           <div className="bento-card flex items-center justify-between gap-4 bg-gradient-to-r from-[#086288] via-[#2677A0] to-[#4D8DBA] p-5 text-white shadow-glow">
             <div>
               <span className="rounded-full bg-[#FFEFC4] px-2.5 py-0.5 text-[10px] font-extrabold text-[#086288]">
-                10 İnteraktif Oyun · 60 FPS Canvas
+                16 İnteraktif & 2D Oyun · Zeka & Arcade
               </span>
               <h3 className="mt-2 text-lg font-black tracking-tight">
                 Game Space — 2D Arcade & Bloklar
