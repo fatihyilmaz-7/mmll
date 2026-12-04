@@ -25,9 +25,9 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
   if (isAuthPage) {
     return (
       <div className="aurora-canvas-light dark:aurora-canvas-dark relative min-h-screen overflow-hidden text-slate-900 dark:text-slate-100">
-        {/* Ambient Studio Aurora Orbs */}
-        <div className="pointer-events-none fixed -left-24 -top-24 h-96 w-96 animate-aurora-drift rounded-full bg-primary-500/20 blur-3xl dark:bg-primary-500/25" />
-        <div className="pointer-events-none fixed -bottom-24 -right-24 h-96 w-96 animate-aurora-drift rounded-full bg-accent-500/15 blur-3xl dark:bg-accent-500/20" />
+        {/* Ambient Coastal Aurora Orbs */}
+        <div className="pointer-events-none fixed -left-24 -top-24 h-96 w-96 animate-aurora-drift rounded-full bg-[#97D7FF]/40 blur-3xl dark:bg-[#086288]/45" />
+        <div className="pointer-events-none fixed -bottom-24 -right-24 h-96 w-96 animate-aurora-drift rounded-full bg-[#FFEFC4]/55 blur-3xl dark:bg-[#4D8DBA]/25" />
         <main
           id="main-content"
           className="relative z-10 flex min-h-screen items-center justify-center p-4"

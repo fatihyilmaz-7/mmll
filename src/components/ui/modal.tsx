@@ -33,7 +33,7 @@ export function Modal({ isOpen, onClose, title, description, children, className
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-obsidian-950/75 backdrop-blur-md transition-opacity"
+        className="fixed inset-0 bg-[#03141E]/75 backdrop-blur-md transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -42,7 +42,7 @@ export function Modal({ isOpen, onClose, title, description, children, className
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative z-50 w-full max-w-lg space-y-4 rounded-[26px] border border-slate-200/80 bg-white/95 p-6 shadow-2xl backdrop-blur-xl dark:border-white/[0.1] dark:bg-obsidian-900/95",
+          "relative z-50 w-full max-w-lg space-y-4 rounded-[26px] border border-[#4D8DBA]/30 bg-white/95 p-6 shadow-2xl backdrop-blur-xl dark:border-[#97D7FF]/20 dark:bg-[#051F2E]/95",
           className
         )}
       >

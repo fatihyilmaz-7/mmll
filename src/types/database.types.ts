@@ -500,6 +500,8 @@ export interface Database {
           title: string;
           topic_text: string;
           level: string;
+          meeting_url: string | null;
+          meeting_passcode: string | null;
           created_by_teacher: string;
           status: "open" | "closed";
           livekit_room_name: string;
@@ -512,6 +514,8 @@ export interface Database {
           title: string;
           topic_text: string;
           level: string;
+          meeting_url?: string | null;
+          meeting_passcode?: string | null;
           created_by_teacher: string;
           livekit_room_name: string;
           capacity?: number;

@@ -115,7 +115,7 @@ export default function TeacherDashboardPage() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Sınıflarım</span>
-              <BookOpen className="h-4 w-4 text-indigo-500" />
+              <BookOpen className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
             </div>
             <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
               {classes.length}
@@ -137,7 +137,7 @@ export default function TeacherDashboardPage() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Ort. Oyun Başarısı</span>
-              <BarChart3 className="h-4 w-4 text-violet-500" />
+              <BarChart3 className="h-4 w-4 text-[#4D8DBA]" />
             </div>
             <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
               {permissions.canViewGameMetrics ? `%${avgAccuracy}` : "Kısıtlı"}
@@ -165,7 +165,7 @@ export default function TeacherDashboardPage() {
                       <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                       <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
                       <Tooltip />
-                      <Bar dataKey="accuracy" name="Doğruluk %" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="accuracy" name="Doğruluk %" fill="#086288" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}

@@ -66,18 +66,18 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. OBSIDIAN SPEAKING CLUB STAGE — PRIMARY HERO */}
+      {/* 1. COASTAL SPEAKING CLUB STAGE — PRIMARY HERO */}
       <section className="space-y-3">
         <div className="flex items-center justify-between px-1">
-          <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-            <Mic className="h-4 w-4 text-emerald-500" />
+          <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-[#086288] dark:text-[#97D7FF]">
+            <Mic className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
             {t("home.speakingClubsTitle")}
             <Badge variant="live">{t("home.speakingClubsLive")}</Badge>
           </h2>
           <button
             type="button"
             onClick={() => setSpeakingSheetOpen(true)}
-            className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 transition hover:text-primary-400 dark:text-primary-400"
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#086288] transition hover:text-[#4D8DBA] dark:text-[#97D7FF]"
           >
             {t("home.seeAllClubs")} ({speakingRooms.length})
             <ArrowRight className="h-3.5 w-3.5" />
@@ -94,14 +94,14 @@ export default function HomePage() {
               setSpeakingSheetOpen(true);
             }
           }}
-          className="studio-card studio-card-hover group relative cursor-pointer overflow-hidden border-emerald-500/25 p-5"
+          className="studio-card studio-card-hover group relative cursor-pointer overflow-hidden border-[#4D8DBA]/35 bg-gradient-to-br from-white via-[#F4FAFE] to-[#FFEFC4]/35 p-5 dark:border-[#97D7FF]/25 dark:from-[#083B54] dark:via-[#052333] dark:to-[#041824]"
         >
           {/* Ambient radial glow inside hero */}
-          <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl transition group-hover:bg-emerald-500/25" />
+          <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-[#97D7FF]/30 blur-3xl transition group-hover:bg-[#97D7FF]/45 dark:bg-[#4D8DBA]/25" />
 
           <div className="relative flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-glow ring-1 ring-white/25">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#086288] to-[#4D8DBA] text-[#FFEFC4] shadow-glow ring-1 ring-[#97D7FF]/40">
                 <Radio className="h-5 w-5" />
               </div>
               <div>
@@ -111,31 +111,31 @@ export default function HomePage() {
                   </p>
                   {/* Animated Audio Equalizer Bars */}
                   <span className="flex h-4 items-end gap-0.5" aria-hidden="true">
-                    <span className="h-3.5 w-1 origin-bottom animate-eq-bar rounded-full bg-emerald-500" />
+                    <span className="h-3.5 w-1 origin-bottom animate-eq-bar rounded-full bg-[#086288] dark:bg-[#97D7FF]" />
                     <span
-                      className="h-4 w-1 origin-bottom animate-eq-bar rounded-full bg-emerald-400"
+                      className="h-4 w-1 origin-bottom animate-eq-bar rounded-full bg-[#4D8DBA]"
                       style={{ animationDelay: "0.2s" }}
                     />
                     <span
-                      className="h-2.5 w-1 origin-bottom animate-eq-bar rounded-full bg-emerald-500"
+                      className="h-2.5 w-1 origin-bottom animate-eq-bar rounded-full bg-[#086288] dark:bg-[#FFEFC4]"
                       style={{ animationDelay: "0.45s" }}
                     />
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Ekranın %90&apos;ını kaplayan ses lobisine geçmek ve mikrofona bağlanmak için dokun
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-[#97D7FF]/85">
+                  Meet / Zoom bağlantısı, oda şifresi ve ses lobisi için dokun
                 </p>
               </div>
             </div>
 
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-2 text-xs font-extrabold text-white shadow-emerald-glow ring-1 ring-inset ring-white/25 transition group-hover:scale-[1.03]">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#086288] px-4 py-2 text-xs font-extrabold text-[#FFEFC4] shadow-glow ring-1 ring-inset ring-[#97D7FF]/30 transition group-hover:scale-[1.03] dark:bg-[#4D8DBA] dark:text-white">
               Lobiye Gir
               <ArrowUpRight className="h-3.5 w-3.5" />
             </span>
           </div>
 
           {top3Rooms.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-emerald-500/30 bg-emerald-500/[0.04] p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-4 rounded-2xl border border-dashed border-[#4D8DBA]/35 bg-[#97D7FF]/10 p-4 text-center text-xs text-slate-600 dark:text-[#B9DCF2]">
               Henüz açık sesli oda yok — lobiye girip ilk konuşma odasını açabilirsiniz.
             </div>
           ) : (
@@ -143,22 +143,22 @@ export default function HomePage() {
               {top3Rooms.map((room, index) => (
                 <div
                   key={room.id}
-                  className="flex items-center justify-between gap-2.5 rounded-2xl border border-slate-200/70 bg-white/80 p-3.5 backdrop-blur-md transition group-hover:border-emerald-500/30 dark:border-white/[0.08] dark:bg-obsidian-950/60"
+                  className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#4D8DBA]/25 bg-white/85 p-3.5 backdrop-blur-md transition group-hover:border-[#086288]/40 dark:border-[#97D7FF]/15 dark:bg-[#03141E]/65"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="tabular-nums flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-xs font-black text-emerald-600 ring-1 ring-inset ring-emerald-500/25 dark:text-emerald-300">
+                    <span className="tabular-nums flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FFEFC4] text-xs font-black text-[#086288] ring-1 ring-inset ring-[#E0AE42]/30 dark:bg-[#086288] dark:text-[#FFEFC4] dark:ring-[#97D7FF]/25">
                       #{index + 1}
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
                         {room.title}
                       </p>
-                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="truncate text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
                         {room.teachers[0]?.name || "Eğitmen bekleniyor"} · {room.topic}
                       </p>
                     </div>
                   </div>
-                  <span className="tabular-nums flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500/12 px-2 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  <span className="tabular-nums flex shrink-0 items-center gap-1 rounded-xl bg-[#97D7FF]/30 px-2 py-1 text-xs font-bold text-[#086288] dark:bg-[#086288]/60 dark:text-[#97D7FF]">
                     <Users className="h-3.5 w-3.5" />
                     {room.activeCount}
                   </span>
@@ -202,12 +202,12 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="relative mt-4 rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] px-4 py-3">
-            <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+          <div className="relative mt-4 rounded-2xl border border-[#E0AE42]/30 bg-[#FFEFC4]/60 px-4 py-3 dark:border-[#FFEFC4]/25 dark:bg-[#FFEFC4]/10">
+            <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#086288] dark:text-[#FFEFC4]">
               <Target className="h-3.5 w-3.5" />
               İlk 3 Aylık Hedefin
             </p>
-            <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-200">
+            <p className="mt-1 text-xs font-medium text-slate-800 dark:text-[#F1F8FC]">
               {user.threeMonthGoal || "Profilinden ilk 3 aylık öğrenme hedefini belirleyebilirsin."}
             </p>
           </div>
@@ -215,20 +215,20 @@ export default function HomePage() {
 
         {/* Featured 2D Game Arcade Tile */}
         <Link href="/games" className="block">
-          <div className="bento-card flex h-full flex-col justify-between overflow-hidden border-primary-500/25 bg-gradient-to-br from-primary-600 via-brand-600 to-violet-700 p-5 text-white shadow-glow">
+          <div className="bento-card flex h-full flex-col justify-between overflow-hidden border-[#97D7FF]/30 bg-gradient-to-br from-[#086288] via-[#2677A0] to-[#4D8DBA] p-5 text-white shadow-glow">
             <div className="flex items-center justify-between">
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider backdrop-blur">
+              <span className="rounded-full bg-[#FFEFC4] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#086288]">
                 60 FPS 2D Arcade
               </span>
-              <Gamepad2 className="h-6 w-6 opacity-90" />
+              <Gamepad2 className="h-6 w-6 text-[#FFEFC4]" />
             </div>
             <div className="my-3">
               <h3 className="text-lg font-black tracking-tight">Super Word Quest & Bloklar</h3>
-              <p className="mt-1 text-xs text-indigo-100">
+              <p className="mt-1 text-xs text-[#97D7FF]">
                 10 interaktif oyun: 2D Mario Platformer, Tetris Blokları, 8×8 Block Blast ve dahası.
               </p>
             </div>
-            <div className="flex items-center justify-between border-t border-white/15 pt-3 text-xs font-bold">
+            <div className="flex items-center justify-between border-t border-white/20 pt-3 text-xs font-bold text-[#FFEFC4]">
               <span className="tabular-nums">
                 {totalAttempts > 0 ? `%${avgAccuracy} doğruluk · ${totalMinutes} dk` : "Hemen Oyna"}
               </span>
@@ -244,12 +244,12 @@ export default function HomePage() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Link href="/learn">
           <div className="bento-card flex h-full flex-col justify-between p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#086288] to-[#4D8DBA] text-[#FFEFC4] shadow-sm">
               <BookOpen className="h-5 w-5" />
             </div>
             <div>
               <p className="text-sm font-extrabold text-slate-900 dark:text-white">Akademi & SRS</p>
-              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
                 {completedLessons.length} modül · {vocabulary.length} kelime
               </p>
             </div>
@@ -258,12 +258,12 @@ export default function HomePage() {
 
         <Link href="/events">
           <div className="bento-card flex h-full flex-col justify-between p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFEFC4] text-[#086288] ring-1 ring-inset ring-[#E0AE42]/35 dark:bg-[#FFEFC4]/15 dark:text-[#FFEFC4]">
               <Calendar className="h-5 w-5" />
             </div>
             <div>
               <p className="text-sm font-extrabold text-slate-900 dark:text-white">{t("nav.events")}</p>
-              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
                 {events.length} aktif etkinlik
               </p>
             </div>
@@ -272,12 +272,12 @@ export default function HomePage() {
 
         <Link href="/contact">
           <div className="bento-card flex h-full flex-col justify-between p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 ring-1 ring-inset ring-sky-500/25 dark:text-sky-300">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#97D7FF]/35 text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/30 dark:bg-[#4D8DBA]/25 dark:text-[#97D7FF]">
               <MessageCircle className="h-5 w-5" />
             </div>
             <div>
               <p className="text-sm font-extrabold text-slate-900 dark:text-white">{t("nav.contact")}</p>
-              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
                 {data.teachers.length} eğitmen · {data.classes.length + data.groups.length} grup
               </p>
             </div>
@@ -286,12 +286,12 @@ export default function HomePage() {
 
         <Link href="/profile">
           <div className="bento-card flex h-full flex-col justify-between p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600 ring-1 ring-inset ring-rose-500/25 dark:text-rose-300">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#4D8DBA]/20 text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/30 dark:bg-[#086288]/70 dark:text-[#FFEFC4]">
               <Trophy className="h-5 w-5" />
             </div>
             <div>
               <p className="text-sm font-extrabold text-slate-900 dark:text-white">{t("nav.profile")}</p>
-              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
                 {user.streakDays} gün seri · {totalMinutes} dk
               </p>
             </div>
@@ -368,7 +368,7 @@ export default function HomePage() {
         <section className="space-y-2">
           <div className="flex items-center justify-between px-1">
             <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-              <Activity className="h-4 w-4 text-emerald-500" />
+              <Activity className="h-4 w-4 text-[#4D8DBA] dark:text-[#97D7FF]" />
               Canlı Hareket Kayıtların
             </h3>
             <Badge variant="success">Supabase Live</Badge>
@@ -404,7 +404,7 @@ export default function HomePage() {
           variant="outline"
           size="sm"
           onClick={() => setSpeakingSheetOpen(true)}
-          className="gap-1.5 text-emerald-700 dark:text-emerald-300"
+          className="gap-1.5"
         >
           <Mic className="h-4 w-4" />
           Speaking Club Lobisini Aç

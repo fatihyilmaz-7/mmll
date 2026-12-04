@@ -367,7 +367,7 @@ export default function EventsPage() {
                     </p>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="flex items-center gap-1.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-300">
+                      <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#086288] dark:text-[#97D7FF]">
                         <Users className="h-3.5 w-3.5" />
                         Hedef Kitle:{" "}
                         {event.audienceScope === "ALL"

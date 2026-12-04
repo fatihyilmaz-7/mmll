@@ -121,7 +121,7 @@ interface AdminPayload {
   spamReports: SpamReportRow[];
 }
 
-const PIE_COLORS = ["#4F46E5", "#7C3AED", "#EF4444"];
+const PIE_COLORS = ["#086288", "#4D8DBA", "#97D7FF"];
 
 export default function AdminDashboardPage() {
   const { addToast } = useToast();
@@ -388,11 +388,11 @@ export default function AdminDashboardPage() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
               <span>Oyun Oturumu & Başarı</span>
-              <BarChart3 className="h-4 w-4 text-violet-500" />
+              <BarChart3 className="h-4 w-4 text-[#4D8DBA]" />
             </div>
             <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
               {kpis.totalGameSessions}{" "}
-              <span className="text-sm font-semibold text-violet-600">%{kpis.avgAccuracy}</span>
+              <span className="text-sm font-semibold text-[#086288] dark:text-[#97D7FF]">%{kpis.avgAccuracy}</span>
             </p>
           </CardContent>
         </Card>
@@ -537,7 +537,7 @@ export default function AdminDashboardPage() {
                     <XAxis dataKey="topic" tick={{ fontSize: 11 }} />
                     <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
                     <Tooltip />
-                    <Bar dataKey="accuracy" name="Doğruluk %" fill="#4F46E5" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="accuracy" name="Doğruluk %" fill="#086288" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}

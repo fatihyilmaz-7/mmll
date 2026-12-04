@@ -38,6 +38,8 @@ export interface SpeakingRoomDTO {
   title: string;
   topic: string;
   level: string;
+  meetingUrl: string | null;
+  meetingPasscode: string | null;
   createdBy?: string;
   isRecordingActive: boolean;
   activeCount: number;

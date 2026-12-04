@@ -8,17 +8,17 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 export function Badge({ className, variant = "default", children, ...props }: BadgeProps) {
   const variants = {
     default:
-      "bg-primary-500/12 text-primary-700 ring-1 ring-inset ring-primary-500/25 dark:bg-primary-500/15 dark:text-primary-300",
+      "bg-[#97D7FF]/30 text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/30 dark:bg-[#086288]/55 dark:text-[#97D7FF] dark:ring-[#97D7FF]/30",
     live:
       "bg-rose-500/15 text-rose-600 ring-1 ring-inset ring-rose-500/30 dark:text-rose-300 font-bold",
     success:
-      "bg-emerald-500/12 text-emerald-700 ring-1 ring-inset ring-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300",
+      "bg-[#4D8DBA]/18 text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/35 dark:bg-[#4D8DBA]/30 dark:text-[#FFEFC4] dark:ring-[#97D7FF]/25",
     warning:
-      "bg-amber-500/12 text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300",
+      "bg-[#FFEFC4] text-[#4A3408] ring-1 ring-inset ring-[#E0AE42]/40 dark:bg-[#FFEFC4]/18 dark:text-[#FFEFC4] dark:ring-[#FFEFC4]/30",
     danger:
       "bg-rose-500/12 text-rose-700 ring-1 ring-inset ring-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300",
     outline:
-      "border border-slate-300/80 text-slate-700 dark:border-white/[0.12] dark:text-slate-300",
+      "border border-[#4D8DBA]/35 text-[#086288] dark:border-[#97D7FF]/25 dark:text-[#97D7FF]",
   };
 
   return (

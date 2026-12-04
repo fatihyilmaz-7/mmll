@@ -79,7 +79,7 @@ export default function GameStatsPage() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-1.5 text-xs text-slate-500">
-              <Award className="h-4 w-4 text-emerald-500" />
+              <Award className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
               Ort. Doğruluk
             </div>
             <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">%{avgAccuracy}</p>
@@ -88,7 +88,7 @@ export default function GameStatsPage() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-1.5 text-xs text-slate-500">
-              <Clock className="h-4 w-4 text-violet-500" />
+              <Clock className="h-4 w-4 text-[#4D8DBA]" />
               Toplam Süre
             </div>
             <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
@@ -115,7 +115,7 @@ export default function GameStatsPage() {
                   <XAxis dataKey="topic" tick={{ fontSize: 12 }} />
                   <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
                   <Tooltip />
-                  <Bar dataKey="accuracy" name="Doğruluk %" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="accuracy" name="Doğruluk %" fill="#086288" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}

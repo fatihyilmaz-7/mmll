@@ -23,15 +23,15 @@ export function AppHeader() {
     <header className="glass-panel sticky top-0 z-30 flex items-center justify-between gap-3 border-b px-4 py-2.5 md:top-3 md:mx-4 md:rounded-2xl md:border md:shadow-glass">
       {/* Mobile Brand */}
       <Link href="/" className="flex min-w-0 items-center gap-2.5 md:hidden">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-primary-600 via-brand-500 to-violet-500 text-sm font-black text-white shadow-glow">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-sm font-black text-[#FFEFC4] shadow-glow">
           LR
         </div>
         <div className="min-w-0">
           <h1 className="truncate text-sm font-extrabold leading-tight text-slate-900 dark:text-white">
             {t("common.appName")}
           </h1>
-          <p className="truncate text-[10px] leading-none text-slate-500 dark:text-slate-400">
-            Studio Academy
+          <p className="truncate text-[10px] leading-none text-[#086288] dark:text-[#97D7FF]">
+            Ocean Academy
           </p>
         </div>
       </Link>
@@ -41,11 +41,11 @@ export function AppHeader() {
         <button
           type="button"
           onClick={() => setSpeakingSheetOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+          className="inline-flex items-center gap-2 rounded-full border border-[#4D8DBA]/40 bg-[#97D7FF]/25 px-3.5 py-1.5 text-xs font-bold text-[#086288] transition hover:bg-[#97D7FF]/40 dark:border-[#97D7FF]/30 dark:bg-[#086288]/60 dark:text-[#FFEFC4] dark:hover:bg-[#086288]"
         >
           <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#97D7FF] opacity-85" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#086288] dark:bg-[#FFEFC4]" />
           </span>
           <Radio className="h-3.5 w-3.5" />
           <span>Speaking Club ({activeRoomsCount} oda)</span>
@@ -62,7 +62,7 @@ export function AppHeader() {
                     ? "Öğretmen"
                     : `Öğrenci · ${user.currentLevel} → ${user.targetLevel}`}
             </Badge>
-            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2.5 py-1 text-[11px] font-bold text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FFEFC4] px-2.5 py-1 text-[11px] font-bold text-[#086288] ring-1 ring-inset ring-[#E0AE42]/35 dark:bg-[#FFEFC4]/18 dark:text-[#FFEFC4] dark:ring-[#FFEFC4]/30">
               <Sparkles className="h-3 w-3" />
               {user.xpPoints} XP
             </span>

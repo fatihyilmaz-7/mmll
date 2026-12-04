@@ -8,6 +8,32 @@ import {
   logPlatformActivity,
 } from "@/lib/supabase/platform-db";
 
+const optionalMeetingUrlSchema = z.string().max(500).optional().nullable();
+const optionalPasscodeSchema = z.string().max(64).optional().nullable();
+
+function sanitizeMeetingUrl(raw?: string | null): { value: string | null; valid: boolean } {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return { value: null, valid: true };
+  const candidate =
+    !/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed) && trimmed.includes(".")
+      ? `https://${trimmed}`
+      : trimmed;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { value: null, valid: false };
+    }
+    return { value: parsed.toString(), valid: true };
+  } catch {
+    return { value: null, valid: false };
+  }
+}
+
+function normalizePasscode(raw?: string | null): string | null {
+  const trimmed = (raw || "").trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 64) : null;
+}
+
 const speakingSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("join"),
@@ -28,6 +54,17 @@ const speakingSchema = z.discriminatedUnion("action", [
     title: z.string().min(3).max(150),
     topic: z.string().min(3).max(300),
     level: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).default("B1"),
+    meetingUrl: optionalMeetingUrlSchema,
+    meetingPasscode: optionalPasscodeSchema,
+  }),
+  z.object({
+    action: z.literal("update_room"),
+    roomId: z.string().min(1),
+    title: z.string().min(3).max(150).optional(),
+    topic: z.string().min(3).max(300).optional(),
+    level: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).optional(),
+    meetingUrl: optionalMeetingUrlSchema,
+    meetingPasscode: optionalPasscodeSchema,
   }),
   z.object({
     action: z.literal("delete_room"),
@@ -114,20 +151,45 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const urlCheck = sanitizeMeetingUrl(d.meetingUrl);
+    if (!urlCheck.valid) {
+      return NextResponse.json(
+        { error: "Geçersiz canlı ders bağlantısı. Lütfen https:// ile başlayan geçerli bir Google Meet, Zoom veya canlı oda linki girin." },
+        { status: 422 }
+      );
+    }
+    const passcode = normalizePasscode(d.meetingPasscode);
+
+    const payload: Record<string, unknown> = {
+      title: d.title.trim(),
+      topic: d.topic.trim(),
+      level: d.level,
+      created_by: user.id,
+      status: "open",
+      is_recording_active: false,
+    };
+    if (urlCheck.value !== null) payload.meeting_url = urlCheck.value;
+    if (passcode !== null) payload.meeting_passcode = passcode;
+
     const { data: room, error } = await db
       .from("speaking_rooms")
-      .insert({
-        title: d.title.trim(),
-        topic: d.topic.trim(),
-        level: d.level,
-        created_by: user.id,
-        status: "open",
-        is_recording_active: false,
-      })
+      .insert(payload)
       .select("id")
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) {
+      const msg = String(error.message || "");
+      if (msg.includes("meeting_url") || msg.includes("meeting_passcode")) {
+        return NextResponse.json(
+          {
+            error:
+              "Veritabanı sütunu eksik: Lütfen langroom_supabase_schema.sql içindeki speaking_rooms ALTER TABLE komutlarını Supabase SQL Editor'da çalıştırın.",
+          },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
 
     await db.from("speaking_room_members").upsert({
       room_id: room.id,
@@ -138,9 +200,69 @@ export async function POST(req: NextRequest) {
     await logPlatformActivity({
       user,
       eventType: "SPEAKING_ROOM_CREATED",
-      details: `Yeni Speaking Club odası açıldı: ${d.title} (${d.level})`,
+      details: `Yeni Speaking Club odası açıldı: ${d.title} (${d.level})${urlCheck.value ? " [Canlı Link Eklendi]" : ""}`,
     });
     return NextResponse.json({ ok: true, id: room.id }, { status: 201 });
+  }
+
+  if (d.action === "update_room") {
+    const { data: room } = await db
+      .from("speaking_rooms")
+      .select("id, title, created_by")
+      .eq("id", d.roomId)
+      .maybeSingle();
+    if (!room) return NextResponse.json({ error: "Oda bulunamadı." }, { status: 404 });
+
+    if (!isSuperAdmin(user) && String(room.created_by) !== user.id) {
+      return NextResponse.json(
+        { error: "Bu odayı yalnızca oluşturan öğretmen veya SuperAdmin düzenleyebilir." },
+        { status: 403 }
+      );
+    }
+
+    const updates: Record<string, unknown> = {};
+    if (d.title !== undefined) updates.title = d.title.trim();
+    if (d.topic !== undefined) updates.topic = d.topic.trim();
+    if (d.level !== undefined) updates.level = d.level;
+    if (d.meetingUrl !== undefined) {
+      const urlCheck = sanitizeMeetingUrl(d.meetingUrl);
+      if (!urlCheck.valid) {
+        return NextResponse.json(
+          { error: "Geçersiz canlı ders bağlantısı. Lütfen https:// ile başlayan geçerli bir link girin." },
+          { status: 422 }
+        );
+      }
+      updates.meeting_url = urlCheck.value;
+    }
+    if (d.meetingPasscode !== undefined) {
+      updates.meeting_passcode = normalizePasscode(d.meetingPasscode);
+    }
+
+    const { error } = await db
+      .from("speaking_rooms")
+      .update(updates)
+      .eq("id", d.roomId);
+
+    if (error) {
+      const msg = String(error.message || "");
+      if (msg.includes("meeting_url") || msg.includes("meeting_passcode")) {
+        return NextResponse.json(
+          {
+            error:
+              "Veritabanı sütunu eksik: Lütfen speaking_rooms tablosuna meeting_url ve meeting_passcode ekleyen SQL'i Supabase'de çalıştırın.",
+          },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    await logPlatformActivity({
+      user,
+      eventType: "SPEAKING_ROOM_UPDATED",
+      details: `Speaking Club odası güncellendi: ${d.title || room.title}`,
+    });
+    return NextResponse.json({ ok: true });
   }
 
   if (d.action === "delete_room") {

@@ -23,7 +23,7 @@ export default function SpeakingLobbyPage() {
   return (
     <Card>
       <CardContent className="flex flex-col items-center gap-4 py-14 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950/50 dark:text-brand-400">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#97D7FF]/30 text-[#086288] dark:bg-[#086288]/50 dark:text-[#FFEFC4]">
           <Headphones className="h-8 w-8" />
         </div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">

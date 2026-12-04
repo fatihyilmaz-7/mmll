@@ -37,7 +37,7 @@ export default function LoginPage() {
   return (
     <div className="w-full max-w-md space-y-6">
       <div className="space-y-3 text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 via-brand-500 to-violet-500 text-2xl font-black text-white shadow-glow ring-1 ring-white/25">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-2xl font-black text-[#FFEFC4] shadow-glow ring-1 ring-[#97D7FF]/35">
           LR
         </div>
         <div className="space-y-1">

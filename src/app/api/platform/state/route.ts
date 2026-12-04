@@ -269,6 +269,8 @@ export async function GET() {
         title: String(room.title),
         topic: String(room.topic),
         level: String(room.level || "B1"),
+        meetingUrl: room.meeting_url ? String(room.meeting_url) : null,
+        meetingPasscode: room.meeting_passcode ? String(room.meeting_passcode) : null,
         createdBy: String(room.created_by || ""),
         isRecordingActive: Boolean(room.is_recording_active),
         activeCount: members.length,

@@ -55,7 +55,7 @@ export default function RegisterPage() {
   return (
     <div className="w-full max-w-md space-y-5">
       <div className="space-y-2 text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 via-brand-500 to-violet-500 text-2xl font-black text-white shadow-glow ring-1 ring-white/25">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-2xl font-black text-[#FFEFC4] shadow-glow ring-1 ring-[#97D7FF]/35">
           LR
         </div>
         <span className="inline-flex items-center gap-1 rounded-full border border-primary-500/30 bg-primary-500/10 px-3 py-0.5 text-[11px] font-bold text-primary-600 dark:text-primary-300">
@@ -72,7 +72,7 @@ export default function RegisterPage() {
       <Card className="p-6 shadow-2xl">
         {confirmNotice ? (
           <div className="space-y-4 py-4 text-center">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
+            <CheckCircle2 className="mx-auto h-12 w-12 text-[#086288] dark:text-[#97D7FF]" />
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               Kaydınız Oluşturuldu!
             </h2>
@@ -119,7 +119,7 @@ export default function RegisterPage() {
               <select
                 value={targetLevel}
                 onChange={(e) => setTargetLevel(e.target.value as (typeof LEVELS)[number])}
-                className="h-11 w-full rounded-[14px] border border-slate-200/90 bg-white/85 px-3 text-sm text-slate-900 dark:border-white/[0.1] dark:bg-obsidian-850/90 dark:text-white"
+                className="h-11 w-full rounded-[14px] border border-[#4D8DBA]/30 bg-white/90 px-3 text-sm text-slate-900 dark:border-[#97D7FF]/20 dark:bg-[#051F2E]/90 dark:text-white"
               >
                 {LEVELS.map((l) => (
                   <option key={l} value={l}>

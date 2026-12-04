@@ -5,17 +5,21 @@
 :root {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --foreground-rgb: 17, 20, 32;
-  --background-rgb: 246, 245, 240;
-  --surface-glass: rgba(255, 255, 255, 0.78);
-  --surface-border: rgba(15, 23, 42, 0.08);
+  --foreground-rgb: 6, 43, 61;
+  --background-rgb: 244, 249, 253;
+  --ocean-teal: #086288;
+  --ocean-cerulean: #4d8dba;
+  --ocean-sky: #97d7ff;
+  --ocean-cream: #ffefc4;
+  --surface-glass: rgba(255, 255, 255, 0.84);
+  --surface-border: rgba(77, 141, 186, 0.22);
 }
 
 .dark {
-  --foreground-rgb: 244, 246, 252;
-  --background-rgb: 6, 7, 11;
-  --surface-glass: rgba(15, 18, 30, 0.72);
-  --surface-border: rgba(255, 255, 255, 0.08);
+  --foreground-rgb: 241, 248, 252;
+  --background-rgb: 3, 20, 30;
+  --surface-glass: rgba(5, 31, 46, 0.8);
+  --surface-border: rgba(151, 215, 255, 0.16);
 }
 
 body {
@@ -27,19 +31,19 @@ body {
 
 @layer utilities {
   .aurora-canvas-light {
-    background-color: #f6f5f0;
+    background-color: #f4f9fd;
     background-image:
-      radial-gradient(at 8% 6%, rgba(99, 102, 241, 0.13) 0px, transparent 46%),
-      radial-gradient(at 92% 10%, rgba(16, 185, 129, 0.1) 0px, transparent 42%),
-      radial-gradient(at 55% 92%, rgba(139, 92, 246, 0.09) 0px, transparent 50%);
+      radial-gradient(at 8% 6%, rgba(151, 215, 255, 0.38) 0px, transparent 48%),
+      radial-gradient(at 92% 8%, rgba(255, 239, 196, 0.65) 0px, transparent 46%),
+      radial-gradient(at 52% 94%, rgba(77, 141, 186, 0.16) 0px, transparent 52%);
   }
 
   .aurora-canvas-dark {
-    background-color: #06070b;
+    background-color: #03141e;
     background-image:
-      radial-gradient(at 10% 6%, rgba(99, 102, 241, 0.22) 0px, transparent 48%),
-      radial-gradient(at 90% 10%, rgba(16, 185, 129, 0.14) 0px, transparent 42%),
-      radial-gradient(at 50% 94%, rgba(139, 92, 246, 0.16) 0px, transparent 52%);
+      radial-gradient(at 10% 6%, rgba(8, 98, 136, 0.42) 0px, transparent 50%),
+      radial-gradient(at 90% 10%, rgba(77, 141, 186, 0.24) 0px, transparent 44%),
+      radial-gradient(at 55% 94%, rgba(151, 215, 255, 0.12) 0px, transparent 52%);
   }
 
   .glass-panel {
@@ -52,30 +56,37 @@ body {
   .studio-card {
     position: relative;
     border-radius: 22px;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    background: rgba(255, 255, 255, 0.84);
+    border: 1px solid rgba(77, 141, 186, 0.2);
+    background: rgba(255, 255, 255, 0.88);
     backdrop-filter: blur(18px) saturate(150%);
     -webkit-backdrop-filter: blur(18px) saturate(150%);
     box-shadow:
-      0 12px 32px -14px rgba(15, 23, 42, 0.1),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.75);
+      0 12px 32px -14px rgba(8, 98, 136, 0.14),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
     transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
   .dark .studio-card {
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: linear-gradient(180deg, rgba(22, 26, 41, 0.86) 0%, rgba(11, 13, 20, 0.86) 100%);
+    border: 1px solid rgba(151, 215, 255, 0.16);
+    background: linear-gradient(180deg, rgba(7, 43, 64, 0.88) 0%, rgba(5, 27, 40, 0.9) 100%);
     box-shadow:
       0 18px 42px -18px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+      inset 0 1px 0 0 rgba(151, 215, 255, 0.12);
   }
 
   .studio-card-hover:hover {
     transform: translateY(-2px);
-    border-color: rgba(99, 102, 241, 0.42);
+    border-color: rgba(8, 98, 136, 0.48);
     box-shadow:
-      0 22px 46px -16px rgba(99, 102, 241, 0.22),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+      0 22px 46px -16px rgba(8, 98, 136, 0.25),
+      inset 0 1px 0 0 rgba(151, 215, 255, 0.22);
+  }
+
+  .dark .studio-card-hover:hover {
+    border-color: rgba(151, 215, 255, 0.45);
+    box-shadow:
+      0 22px 46px -16px rgba(151, 215, 255, 0.16),
+      inset 0 1px 0 0 rgba(255, 239, 196, 0.16);
   }
 
   .bento-card {
@@ -98,17 +109,17 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.24);
+  background: rgba(77, 141, 186, 0.35);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(99, 102, 241, 0.55);
+  background: rgba(8, 98, 136, 0.7);
 }
 
 /* WCAG 2.2 AA Accessible Focus Indicators */
 :focus-visible {
-  outline: 2px solid #818cf8;
+  outline: 2px solid #97d7ff;
   outline-offset: 2px;
 }
 

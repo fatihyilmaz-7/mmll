@@ -56,7 +56,7 @@ export default function AdminLogsPage() {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h1 className="flex items-center gap-1.5 text-lg font-bold text-slate-900 dark:text-white">
-            <Shield className="h-5 w-5 text-indigo-600" />
+            <Shield className="h-5 w-5 text-[#086288] dark:text-[#97D7FF]" />
             Birleşik Denetim & Aktivite Logları
           </h1>
           <p className="text-[11px] text-slate-500">

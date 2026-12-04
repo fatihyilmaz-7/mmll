@@ -205,6 +205,8 @@ CREATE TABLE IF NOT EXISTS public.speaking_rooms (
     title VARCHAR(160) NOT NULL,
     topic TEXT NOT NULL,
     level VARCHAR(5) NOT NULL DEFAULT 'B1',
+    meeting_url TEXT,
+    meeting_passcode VARCHAR(64),
     created_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
     is_recording_active BOOLEAN NOT NULL DEFAULT false,
     status VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
@@ -212,6 +214,8 @@ CREATE TABLE IF NOT EXISTS public.speaking_rooms (
 );
 
 ALTER TABLE public.speaking_rooms ADD COLUMN IF NOT EXISTS level VARCHAR(5) NOT NULL DEFAULT 'B1';
+ALTER TABLE public.speaking_rooms ADD COLUMN IF NOT EXISTS meeting_url TEXT;
+ALTER TABLE public.speaking_rooms ADD COLUMN IF NOT EXISTS meeting_passcode VARCHAR(64);
 ALTER TABLE public.speaking_rooms ADD COLUMN IF NOT EXISTS is_recording_active BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS public.speaking_room_members (

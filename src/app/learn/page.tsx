@@ -366,22 +366,22 @@ export default function LearnAcademyPage() {
   return (
     <div className="space-y-5">
       {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-indigo-200/80 bg-gradient-to-r from-indigo-600 via-primary-600 to-violet-600 p-5 text-white shadow-lg">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#97D7FF]/30 bg-gradient-to-r from-[#086288] via-[#2677A0] to-[#4D8DBA] p-5 text-white shadow-lg">
         <div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-0.5 text-[11px] font-bold">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#FFEFC4] px-3 py-0.5 text-[11px] font-bold text-[#086288]">
             <Sparkles className="h-3.5 w-3.5" /> CEFR A1–C2 İngilizce Akademisi
           </span>
           <h1 className="mt-2 text-2xl font-black tracking-tight">
             Dersler, Akıllı Kelime Defteri & Seviye Testi
           </h1>
-          <p className="mt-1 text-xs text-indigo-100">
-            Mevcut Seviye: <strong>{data.user.currentLevel}</strong> · Hedef:{" "}
-            <strong>{data.user.targetLevel}</strong> · Toplam XP:{" "}
-            <strong>{data.user.xpPoints} XP</strong>
+          <p className="mt-1 text-xs text-[#97D7FF]">
+            Mevcut Seviye: <strong className="text-[#FFEFC4]">{data.user.currentLevel}</strong> · Hedef:{" "}
+            <strong className="text-[#FFEFC4]">{data.user.targetLevel}</strong> · Toplam XP:{" "}
+            <strong className="text-[#FFEFC4]">{data.user.xpPoints} XP</strong>
           </p>
         </div>
 
-        <div className="flex gap-1.5 rounded-2xl bg-white/15 p-1 backdrop-blur">
+        <div className="flex gap-1.5 rounded-2xl bg-[#03141E]/25 p-1 backdrop-blur">
           {(
             [
               { id: "lessons", label: "Ders Modülleri", icon: BookOpen },
@@ -398,8 +398,8 @@ export default function LearnAcademyPage() {
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition",
                   tab === item.id
-                    ? "bg-white text-indigo-700 shadow"
-                    : "text-white/85 hover:bg-white/10"
+                    ? "bg-[#FFEFC4] text-[#086288] shadow"
+                    : "text-white/90 hover:bg-white/10"
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -506,7 +506,7 @@ export default function LearnAcademyPage() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") setFlipped((f) => !f);
                   }}
-                  className="flex min-h-[210px] cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-primary-200 bg-gradient-to-br from-primary-50 via-white to-indigo-50 p-6 text-center shadow-sm transition hover:shadow-md dark:border-primary-900 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/60"
+                  className="flex min-h-[210px] cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-[#4D8DBA]/30 bg-gradient-to-br from-[#F0F8FE] via-white to-[#FFEFC4]/40 p-6 text-center shadow-sm transition hover:shadow-md dark:border-[#97D7FF]/25 dark:from-[#072B40] dark:via-[#051F2E] dark:to-[#086288]/50"
                 >
                   <div className="mb-2 flex items-center gap-2">
                     <Badge variant="outline">{currentCard.cefrLevel}</Badge>
@@ -732,7 +732,7 @@ export default function LearnAcademyPage() {
       >
         {activeLesson ? (
           <div className="max-h-[75vh] space-y-4 overflow-y-auto pr-1">
-            <div className="rounded-2xl bg-indigo-50/80 p-3.5 text-xs leading-relaxed text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-200">
+            <div className="rounded-2xl bg-[#97D7FF]/25 p-3.5 text-xs leading-relaxed text-[#062B3D] dark:bg-[#086288]/45 dark:text-[#FFEFC4]">
               <strong>Dilbilgisi Özeti:</strong> {activeLesson.ruleSummary}
             </div>
 

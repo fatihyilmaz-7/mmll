@@ -25,17 +25,17 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variants = {
       primary:
-        "bg-gradient-to-b from-primary-500 to-primary-600 text-white shadow-md shadow-primary-600/25 ring-1 ring-inset ring-white/20 hover:from-primary-400 hover:to-primary-600 hover:shadow-glow",
+        "bg-gradient-to-b from-[#0A75A3] to-[#086288] text-white shadow-md shadow-[#086288]/30 ring-1 ring-inset ring-[#97D7FF]/30 hover:from-[#0B83B5] hover:to-[#064E6D] hover:shadow-glow",
       accent:
-        "bg-gradient-to-b from-accent-500 to-accent-600 text-white shadow-md shadow-accent-600/25 ring-1 ring-inset ring-white/20 hover:from-accent-400 hover:to-accent-600 hover:shadow-emerald-glow",
+        "bg-gradient-to-b from-[#4D8DBA] to-[#086288] text-white shadow-md shadow-[#4D8DBA]/30 ring-1 ring-inset ring-[#97D7FF]/35 hover:from-[#5D9CC7] hover:to-[#086288] hover:shadow-emerald-glow",
       outline:
-        "border border-slate-200/90 bg-white/80 text-slate-800 backdrop-blur-md hover:border-slate-300 hover:bg-white dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-slate-100 dark:hover:border-white/25 dark:hover:bg-white/[0.08]",
+        "border border-[#4D8DBA]/35 bg-white/85 text-[#086288] backdrop-blur-md hover:border-[#086288]/50 hover:bg-[#97D7FF]/15 dark:border-[#97D7FF]/20 dark:bg-[#051F2E]/75 dark:text-[#97D7FF] dark:hover:border-[#97D7FF]/40 dark:hover:bg-[#086288]/35",
       ghost:
-        "bg-transparent text-slate-700 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-white/[0.07]",
+        "bg-transparent text-slate-700 hover:bg-[#97D7FF]/20 dark:text-[#B9DCF2] dark:hover:bg-[#086288]/30",
       danger:
         "bg-gradient-to-b from-danger-500 to-danger-600 text-white shadow-md shadow-danger-600/25 ring-1 ring-inset ring-white/20 hover:from-danger-400 hover:to-danger-600",
       subtle:
-        "bg-primary-500/12 text-primary-700 ring-1 ring-inset ring-primary-500/20 hover:bg-primary-500/20 dark:bg-primary-500/15 dark:text-primary-300",
+        "bg-[#97D7FF]/25 text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/30 hover:bg-[#97D7FF]/40 dark:bg-[#086288]/40 dark:text-[#FFEFC4] dark:ring-[#97D7FF]/25",
     };
 
     const sizes = {

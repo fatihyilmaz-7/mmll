@@ -127,7 +127,7 @@ export default function ProfilePage() {
     <div className="space-y-6">
       {/* Social-Media Style Profile Header Card */}
       <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="h-28 bg-gradient-to-r from-brand-600 via-indigo-600 to-violet-600 sm:h-36" />
+        <div className="h-28 bg-gradient-to-r from-[#086288] via-[#4D8DBA] to-[#97D7FF] sm:h-36" />
         <div className="px-5 pb-6 sm:px-8">
           <div className="-mt-12 flex flex-col gap-4 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-end gap-4">
@@ -212,7 +212,7 @@ export default function ProfilePage() {
             </div>
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                <Gamepad2 className="h-4 w-4 text-violet-500" />
+                <Gamepad2 className="h-4 w-4 text-[#4D8DBA]" />
                 Oyun Oturumu
               </div>
               <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
@@ -221,7 +221,7 @@ export default function ProfilePage() {
             </div>
             <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                <Award className="h-4 w-4 text-emerald-500" />
+                <Award className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
                 Ort. Doğruluk
               </div>
               <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">

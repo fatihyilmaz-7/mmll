@@ -424,10 +424,10 @@ export default function ContactPage() {
                           className={cn(
                             "flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white",
                             conv.scope === "CLASS"
-                              ? "bg-indigo-600"
+                              ? "bg-[#086288]"
                               : conv.scope === "GROUP"
-                                ? "bg-violet-600"
-                                : "bg-brand-600"
+                                ? "bg-[#4D8DBA]"
+                                : "bg-[#064E6D]"
                           )}
                         >
                           {conv.scope === "DIRECT" ? (

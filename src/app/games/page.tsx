@@ -58,7 +58,7 @@ const GRAPHICAL_2D_GAMES = [
     badge: "2D PLATFORMER",
     description:
       "Super Mario tarzı 2D yan kaydırmalı platform oyunu! Engelleri aş, canavarları ez ve doğru [?] dilbilgisi bloğuna zıpla.",
-    gradient: "from-sky-500 via-blue-600 to-indigo-700",
+    gradient: "from-[#086288] via-[#2677A0] to-[#4D8DBA]",
     icon: Gamepad2,
   },
   {
@@ -67,7 +67,7 @@ const GRAPHICAL_2D_GAMES = [
     badge: "2D FALLING BLOCKS",
     description:
       "Yukarıdan düşen renkli İngilizce kelime bloklarını doğru Türkçe anlam sütunlarına indir ve blok yığınlarını patlat!",
-    gradient: "from-violet-600 via-purple-600 to-fuchsia-600",
+    gradient: "from-[#4D8DBA] via-[#086288] to-[#042A3D]",
     icon: Blocks,
   },
   {
@@ -94,7 +94,7 @@ const GRAPHICAL_2D_GAMES = [
     badge: "2D MAZE CHASE",
     description:
       "Neon labirentte hayaletlerden kaçarak doğru İngilizce kelime küresini yakala!",
-    gradient: "from-indigo-600 via-slate-800 to-slate-900",
+    gradient: "from-[#086288] via-[#051F2E] to-[#03141E]",
     icon: Compass,
   },
 ];
@@ -122,7 +122,7 @@ const CLASSIC_SKILL_GAMES = [
     description: "Karışık kelimeleri doğru İngilizce sözdizimine göre diz",
     level: "B1-B2",
     icon: BookOpenCheck,
-    tone: "bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300",
+    tone: "bg-[#97D7FF]/25 text-[#086288] dark:bg-[#086288]/50 dark:text-[#97D7FF]",
   },
   {
     id: "listening-challenge" as const,
@@ -297,8 +297,8 @@ function GamesContent() {
           </p>
         </Card>
         <Link href="/learn">
-          <Card className="h-full p-3.5 transition hover:border-indigo-400">
-            <p className="flex items-center gap-1 text-[10px] font-bold uppercase text-indigo-600">
+          <Card className="h-full p-3.5 transition hover:border-[#4D8DBA]">
+            <p className="flex items-center gap-1 text-[10px] font-bold uppercase text-[#086288] dark:text-[#97D7FF]">
               <Brain className="h-3.5 w-3.5" /> SRS Kelime Defteri
             </p>
             <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
@@ -511,7 +511,7 @@ function GamesContent() {
                         <XAxis dataKey="name" tick={{ fontSize: 10 }} />
                         <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 10 }} />
                         <Tooltip formatter={(val) => [`%${val}`, "Ortalama Başarı"]} />
-                        <Bar dataKey="accuracy" fill="#4F46E5" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="accuracy" fill="#086288" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>

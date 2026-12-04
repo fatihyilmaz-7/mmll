@@ -95,9 +95,9 @@ export function BottomNav() {
                 "relative flex min-w-[44px] flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-all active:scale-95",
                 active
                   ? item.key === "admin"
-                    ? "bg-indigo-500/15 font-bold text-indigo-500 dark:text-indigo-300"
-                    : "bg-primary-500/15 font-bold text-primary-600 dark:text-primary-300"
-                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    ? "bg-[#FFEFC4] font-bold text-[#086288] dark:bg-[#086288]/70 dark:text-[#FFEFC4]"
+                    : "bg-[#97D7FF]/35 font-bold text-[#086288] dark:bg-[#086288]/65 dark:text-[#97D7FF]"
+                  : "text-slate-600 hover:text-[#086288] dark:text-[#B9DCF2]/75 dark:hover:text-white"
               )}
             >
               <Icon className={cn("h-4 w-4 transition-transform", active && "scale-110")} />
@@ -124,16 +124,16 @@ export function DesktopSidebar() {
   return (
     <aside className="glass-panel sticky top-3 hidden h-[calc(100vh-1.5rem)] rounded-[26px] border shadow-glass md:flex md:w-64 md:shrink-0 md:flex-col">
       {/* Brand */}
-      <div className="flex items-center gap-3 border-b border-slate-200/70 px-5 py-4 dark:border-white/[0.06]">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 via-brand-500 to-violet-500 text-base font-black text-white shadow-glow">
+      <div className="flex items-center gap-3 border-b border-[#4D8DBA]/20 px-5 py-4 dark:border-[#97D7FF]/12">
+        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-base font-black text-[#FFEFC4] shadow-glow">
           LR
         </div>
         <div>
           <p className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
             {t("common.appName")}
           </p>
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Obsidian Studio
+          <p className="text-[11px] font-medium text-[#086288] dark:text-[#97D7FF]">
+            Ocean Academy
           </p>
         </div>
       </div>
@@ -155,8 +155,8 @@ export function DesktopSidebar() {
                 className={cn(
                   "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all",
                   active
-                    ? "bg-gradient-to-r from-primary-500/20 via-primary-500/10 to-transparent text-primary-700 ring-1 ring-inset ring-primary-500/30 shadow-sm dark:text-white"
-                    : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
+                    ? "bg-gradient-to-r from-[#086288]/18 via-[#97D7FF]/22 to-transparent text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/35 shadow-sm dark:from-[#086288]/70 dark:via-[#4D8DBA]/25 dark:text-[#FFEFC4] dark:ring-[#97D7FF]/30"
+                    : "text-slate-600 hover:bg-[#97D7FF]/15 hover:text-[#086288] dark:text-[#B9DCF2]/80 dark:hover:bg-[#086288]/30 dark:hover:text-white"
                 )}
               >
                 <Icon
@@ -173,11 +173,11 @@ export function DesktopSidebar() {
           <button
             type="button"
             onClick={() => setSpeakingSheetOpen(true)}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/12 dark:text-emerald-300"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#086288] transition-colors hover:bg-[#97D7FF]/25 dark:text-[#97D7FF] dark:hover:bg-[#086288]/40"
           >
             <Mic className="h-4 w-4 shrink-0" />
             <span>Speaking Club</span>
-            <span className="ml-auto rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-600 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
+            <span className="ml-auto rounded-full bg-[#FFEFC4] px-2 py-0.5 text-[10px] font-extrabold text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/30 dark:bg-[#086288] dark:text-[#FFEFC4] dark:ring-[#97D7FF]/30">
               CANLI
             </span>
           </button>
@@ -217,7 +217,7 @@ export function DesktopSidebar() {
 
         {isSuperAdmin ? (
           <div className="space-y-1">
-            <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-indigo-400">
+            <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-[#4D8DBA] dark:text-[#97D7FF]">
               SuperAdmin
             </p>
             <Link
@@ -225,8 +225,8 @@ export function DesktopSidebar() {
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
                 isActive(pathname, "/admin/dashboard")
-                  ? "bg-indigo-500/20 text-indigo-700 ring-1 ring-inset ring-indigo-500/35 dark:text-indigo-200"
-                  : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
+                  ? "bg-[#FFEFC4] text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/35 dark:bg-[#086288]/65 dark:text-[#FFEFC4] dark:ring-[#97D7FF]/35"
+                  : "text-slate-600 hover:bg-[#97D7FF]/15 dark:text-[#B9DCF2]/80 dark:hover:bg-[#086288]/30 dark:hover:text-white"
               )}
             >
               <ShieldCheck className="h-4 w-4 shrink-0" />
