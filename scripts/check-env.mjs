@@ -39,7 +39,7 @@ if (!secretKey || secretKey.length <= 20) {
 }
 
 if (failed) {
-  console.error("\nDeploy durduruldu. .env.example ve docs/DEPLOYMENT.md dosyalarına bakın.");
+  console.error("\nDeploy durduruldu. .env.example dosyasına bakın.");
   process.exit(1);
 }
 
