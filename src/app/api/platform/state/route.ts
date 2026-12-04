@@ -1,43 +1,112 @@
 import { NextResponse } from "next/server";
-import { getDb, makeDirectTargetKey } from "@/lib/db/sqlite";
 import {
+  getDbClient,
   getScopedStudentIds,
-  getSessionUser,
+  getSessionPlatformUser,
   hasRole,
   isStaff,
   isSuperAdmin,
-  parseRoles,
-} from "@/lib/auth/local-auth";
+  makeDirectTargetKey,
+  type PlatformRole,
+} from "@/lib/supabase/platform-db";
 
 const ONLINE_THRESHOLD_MS = 5 * 60_000;
 
-function isRecentlyOnline(lastSeenIso: string | null): boolean {
+function isRecentlyOnline(lastSeenIso: string | null | undefined): boolean {
   if (!lastSeenIso) return false;
   return Date.now() - new Date(lastSeenIso).getTime() < ONLINE_THRESHOLD_MS;
 }
 
-/**
- * GET /api/platform/state
- * Returns strictly RBAC- and scope-filtered real database state for the logged-in user.
- */
 export async function GET() {
-  const user = getSessionUser();
+  const user = await getSessionPlatformUser();
   if (!user) {
     return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
   }
 
-  const db = getDb();
+  const db = getDbClient();
   const staff = isStaff(user);
   const superAdmin = isSuperAdmin(user);
-  const scopedStudentIds = getScopedStudentIds(user);
+  const scopedStudentIds = await getScopedStudentIds(user);
   const scopedSet = new Set(scopedStudentIds);
 
-  // 1. All users lookup map
-  const allUserRows = db
-    .prepare(
-      "SELECT id, email, name, roles_json, avatar_url, target_level, target_language, three_month_goal, streak_days, status, last_seen_at, created_at FROM users WHERE status = 'active' ORDER BY name ASC"
-    )
-    .all() as Array<Record<string, unknown>>;
+  // Parallel fetch from Supabase PostgreSQL
+  const [
+    usersRes,
+    rolesRes,
+    permRes,
+    classesRes,
+    classTeachersRes,
+    classStudentsRes,
+    groupsRes,
+    groupMembersRes,
+    roomsRes,
+    roomMembersRes,
+    spamRes,
+    eventsRes,
+    attendancesRes,
+    submissionsRes,
+    myGamesRes,
+    vocabRes,
+    lessonProgRes,
+    callsRes,
+    logsRes,
+  ] = await Promise.all([
+    db
+      .from("users")
+      .select("id, email, display_name, avatar_url, target_level, current_level, status, last_seen_at")
+      .eq("status", "active")
+      .order("display_name", { ascending: true }),
+    db.from("user_roles").select("user_id, role"),
+    hasRole(user, "TEACHER") && !superAdmin
+      ? db.from("teacher_permissions").select("*").eq("teacher_id", user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    db.from("classes").select("*").order("created_at", { ascending: false }),
+    db.from("class_teachers").select("class_id, teacher_id"),
+    db.from("class_students").select("class_id, student_id"),
+    db.from("custom_groups").select("*").order("created_at", { ascending: false }),
+    db.from("custom_group_members").select("group_id, user_id"),
+    db.from("speaking_rooms").select("*").eq("status", "open").order("created_at", { ascending: false }),
+    db.from("speaking_room_members").select("room_id, user_id, is_muted"),
+    staff
+      ? db.from("speaking_spam_reports").select("*").order("created_at", { ascending: false }).limit(50)
+      : Promise.resolve({ data: [] }),
+    db.from("events").select("*").order("starts_at", { ascending: true }),
+    db.from("event_attendances").select("event_id, user_id"),
+    db.from("homework_submissions").select("*").order("submitted_at", { ascending: false }),
+    db
+      .from("game_results")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    db
+      .from("vocabulary_mastery")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("next_review_at", { ascending: true }),
+    db.from("lesson_progress").select("*").eq("user_id", user.id),
+    db
+      .from("lesson_call_receipts")
+      .select("call_id, status, lesson_calls(*)")
+      .eq("user_id", user.id)
+      .eq("status", "ringing"),
+    db
+      .from("activity_logs")
+      .select("id, event_type, details, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
+
+  // Build role map & user directory
+  const roleMap = new Map<string, PlatformRole[]>();
+  for (const r of rolesRes.data || []) {
+    const uid = String(r.user_id);
+    const cur = roleMap.get(uid) || [];
+    const role = String(r.role) as PlatformRole;
+    if (!cur.includes(role)) cur.push(role);
+    roleMap.set(uid, cur);
+  }
 
   const userMap = new Map<
     string,
@@ -45,90 +114,79 @@ export async function GET() {
       id: string;
       email: string;
       name: string;
-      roles: string[];
+      roles: PlatformRole[];
       avatarUrl: string | null;
       targetLevel: string;
+      currentLevel: string;
       isOnline: boolean;
       lastSeenAt: string;
     }
   >();
 
-  for (const r of allUserRows) {
+  for (const r of usersRes.data || []) {
     const id = String(r.id);
+    const roles = roleMap.get(id) || ["STUDENT"];
+    const lastSeenAt = String(r.last_seen_at || "");
     userMap.set(id, {
       id,
-      email: String(r.email),
-      name: String(r.name),
-      roles: parseRoles(String(r.roles_json)),
+      email: String(r.email || ""),
+      name: String(r.display_name || r.email || "Kullanıcı"),
+      roles,
       avatarUrl: r.avatar_url ? String(r.avatar_url) : null,
       targetLevel: String(r.target_level || "B1"),
-      isOnline: id === user.id || isRecentlyOnline(String(r.last_seen_at || "")),
-      lastSeenAt: String(r.last_seen_at || ""),
+      currentLevel: String(r.current_level || "A2"),
+      isOnline: id === user.id || isRecentlyOnline(lastSeenAt),
+      lastSeenAt,
     });
   }
 
-  // Teachers list (visible to all users for Contact screen & Speaking Club)
   const teachers = Array.from(userMap.values()).filter((u) => u.roles.includes("TEACHER"));
-
-  // Scoped students list (Teachers see ONLY their class/group students; SuperAdmin sees ALL)
   const visibleStudents = Array.from(userMap.values()).filter(
     (u) => u.roles.includes("STUDENT") && scopedSet.has(u.id)
   );
 
-  // 2. Teacher permission profile (if staff)
-  let myPermission = {
-    profileName: superAdmin ? "Lead" : "Standard",
-    canViewGameMetrics: true,
-    canViewSpeakingStats: true,
-    canViewErrorDetails: true,
-    canSendPdf: true,
-    canStartLessonCall: true,
-    maxStudentsVisible: 500,
-    metricsWindowDays: 365,
-  };
-
-  if (hasRole(user, "TEACHER") && !superAdmin) {
-    const permRow = db
-      .prepare("SELECT * FROM teacher_permissions WHERE teacher_id = ?")
-      .get(user.id) as Record<string, unknown> | undefined;
-    if (permRow) {
-      myPermission = {
+  // Teacher permissions
+  const permRow = permRes.data as Record<string, unknown> | null;
+  const permissions = permRow
+    ? {
         profileName: String(permRow.profile_name || "Standard"),
         canViewGameMetrics: Boolean(permRow.can_view_game_metrics),
         canViewSpeakingStats: Boolean(permRow.can_view_speaking_stats),
         canViewErrorDetails: Boolean(permRow.can_view_error_details),
         canSendPdf: Boolean(permRow.can_send_pdf),
         canStartLessonCall: Boolean(permRow.can_start_lesson_call),
-        maxStudentsVisible: Number(permRow.max_students_visible || 50),
+        maxStudentsVisible: Number(permRow.max_students_visible || 100),
         metricsWindowDays: Number(permRow.metrics_window_days || 30),
+      }
+    : {
+        profileName: superAdmin ? "Lead" : "Standard",
+        canViewGameMetrics: true,
+        canViewSpeakingStats: true,
+        canViewErrorDetails: true,
+        canSendPdf: true,
+        canStartLessonCall: true,
+        maxStudentsVisible: superAdmin ? 1000 : 100,
+        metricsWindowDays: superAdmin ? 365 : 30,
       };
-    }
-  }
 
-  // 3. Classes & Custom Groups visible to user
-  const classRows = db.prepare("SELECT * FROM classes ORDER BY created_at DESC").all() as Array<
-    Record<string, unknown>
-  >;
-  const classTeacherRows = db.prepare("SELECT * FROM class_teachers").all() as Array<{
-    class_id: string;
-    teacher_id: string;
-  }>;
-  const classStudentRows = db.prepare("SELECT * FROM class_students").all() as Array<{
-    class_id: string;
-    student_id: string;
-  }>;
-
-  const classes = classRows
-    .map((c) => {
+  // Classes & Groups
+  const ctRows = classTeachersRes.data || [];
+  const csRows = classStudentsRes.data || [];
+  const classes = (classesRes.data || [])
+    .map((c: Record<string, unknown>) => {
       const id = String(c.id);
-      const teacherIds = classTeacherRows.filter((ct) => ct.class_id === id).map((ct) => ct.teacher_id);
-      const studentIds = classStudentRows.filter((cs) => cs.class_id === id).map((cs) => cs.student_id);
+      const teacherIds = ctRows
+        .filter((x: { class_id: string }) => String(x.class_id) === id)
+        .map((x: { teacher_id: string }) => String(x.teacher_id));
+      const studentIds = csRows
+        .filter((x: { class_id: string }) => String(x.class_id) === id)
+        .map((x: { student_id: string }) => String(x.student_id));
       return {
         id,
         name: String(c.name),
-        level: String(c.level),
+        level: String(c.level || "B1"),
         description: String(c.description || ""),
-        createdBy: String(c.created_by),
+        createdBy: String(c.created_by || ""),
         teacherIds,
         studentIds,
       };
@@ -141,55 +199,40 @@ export async function GET() {
         c.createdBy === user.id
     );
 
-  const groupRows = db.prepare("SELECT * FROM custom_groups ORDER BY created_at DESC").all() as Array<
-    Record<string, unknown>
-  >;
-  const groupMemberRows = db.prepare("SELECT * FROM custom_group_members").all() as Array<{
-    group_id: string;
-    user_id: string;
-  }>;
-
-  const groups = groupRows
-    .map((g) => {
+  const gmRows = groupMembersRes.data || [];
+  const groups = (groupsRes.data || [])
+    .map((g: Record<string, unknown>) => {
       const id = String(g.id);
-      const memberIds = groupMemberRows.filter((gm) => gm.group_id === id).map((gm) => gm.user_id);
+      const memberIds = gmRows
+        .filter((x: { group_id: string }) => String(x.group_id) === id)
+        .map((x: { user_id: string }) => String(x.user_id));
       return {
         id,
         name: String(g.name),
-        createdBy: String(g.created_by),
+        createdBy: String(g.created_by || ""),
         memberIds,
       };
     })
     .filter((g) => superAdmin || g.createdBy === user.id || g.memberIds.includes(user.id));
 
-  // 4. Speaking Club Rooms (with strict student privacy!)
-  const roomRows = db
-    .prepare("SELECT * FROM speaking_rooms WHERE status = 'open' ORDER BY created_at DESC")
-    .all() as Array<Record<string, unknown>>;
-  const roomMemberRows = db.prepare("SELECT * FROM speaking_room_members").all() as Array<{
-    room_id: string;
-    user_id: string;
-    is_muted: number;
-  }>;
-  const spamRows = db
-    .prepare("SELECT * FROM speaking_spam_reports ORDER BY created_at DESC")
-    .all() as Array<Record<string, unknown>>;
-
+  // Speaking Rooms (strictly anonymize other students for student viewers!)
+  const rmRows = roomMembersRes.data || [];
+  const srRows = (spamRes.data || []) as Array<Record<string, unknown>>;
   let activeSpeakingRoomId: string | null = null;
   let myMicMuted = true;
 
-  const speakingRooms = roomRows
-    .map((room) => {
+  const speakingRooms = (roomsRes.data || [])
+    .map((room: Record<string, unknown>) => {
       const id = String(room.id);
-      const members = roomMemberRows.filter((m) => m.room_id === id);
-      const me = members.find((m) => m.user_id === user.id);
+      const members = rmRows.filter((m: { room_id: string }) => String(m.room_id) === id);
+      const me = members.find((m: { user_id: string }) => String(m.user_id) === user.id);
       if (me) {
         activeSpeakingRoomId = id;
         myMicMuted = Boolean(me.is_muted);
       }
 
       const roomTeachers = members
-        .map((m) => ({ m, u: userMap.get(m.user_id) }))
+        .map((m: { user_id: string; is_muted: boolean }) => ({ m, u: userMap.get(String(m.user_id)) }))
         .filter((x) => x.u && x.u.roles.includes("TEACHER"))
         .map((x) => ({
           id: x.u!.id,
@@ -198,21 +241,19 @@ export async function GET() {
           isMuted: Boolean(x.m.is_muted),
         }));
 
-      const roomStudentsRaw = members
-        .map((m) => ({ m, u: userMap.get(m.user_id) }))
+      const roomStudents = members
+        .map((m: { user_id: string; is_muted: boolean }) => ({ m, u: userMap.get(String(m.user_id)) }))
         .filter((x) => x.u && !x.u.roles.includes("TEACHER"));
 
-      // Privacy rule: Students NEVER see real names of other students in Speaking Club!
-      const participants = roomStudentsRaw.map((x, idx) => ({
+      const participants = roomStudents.map((x, idx) => ({
         id: x.u!.id,
         label: staff || x.u!.id === user.id ? x.u!.name : `Katılımcı #${idx + 1}`,
         isMe: x.u!.id === user.id,
         isMuted: Boolean(x.m.is_muted),
       }));
 
-      // Spam reports visible ONLY to Teachers & SuperAdmin
       const spamReports = staff
-        ? spamRows
+        ? srRows
             .filter((sr) => String(sr.room_id) === id)
             .map((sr) => ({
               id: String(sr.id),
@@ -227,7 +268,8 @@ export async function GET() {
         id,
         title: String(room.title),
         topic: String(room.topic),
-        level: String(room.level),
+        level: String(room.level || "B1"),
+        createdBy: String(room.created_by || ""),
         isRecordingActive: Boolean(room.is_recording_active),
         activeCount: members.length,
         teachers: roomTeachers,
@@ -237,218 +279,292 @@ export async function GET() {
     })
     .sort((a, b) => b.activeCount - a.activeCount);
 
-  // 5. Eligible Events
+  // Events + Homework Submissions
   const myClassIds = new Set(classes.map((c) => c.id));
   const myGroupIds = new Set(groups.map((g) => g.id));
-  const eventRows = db.prepare("SELECT * FROM events ORDER BY starts_at ASC").all() as Array<
-    Record<string, unknown>
-  >;
-  const attendanceRows = db
-    .prepare("SELECT event_id FROM event_attendances WHERE user_id = ?")
-    .all(user.id) as Array<{ event_id: string }>;
-  const attendedSet = new Set(attendanceRows.map((a) => a.event_id));
+  const attendanceRows = attendancesRes.data || [];
+  const submissionRows = (submissionsRes.data || []) as Array<Record<string, unknown>>;
 
-  const events = eventRows
-    .map((e) => {
-      let customIds: string[] = [];
-      try {
-        customIds = JSON.parse(String(e.audience_student_ids_json || "[]"));
-      } catch {
-        customIds = [];
-      }
+  const events = (eventsRes.data || [])
+    .map((e: Record<string, unknown>) => {
+      const id = String(e.id);
+      const customIds = Array.isArray(e.audience_student_ids)
+        ? (e.audience_student_ids as string[]).map(String)
+        : [];
+      const topicVal = String(e.topic || e.topic_type || "LESSON") as
+        | "GAME"
+        | "FILM"
+        | "SPEAKING_CLUB"
+        | "LESSON";
+      const deliveryVal = String(e.delivery || e.link_kind || "GOOGLE_MEET") as
+        | "INTERNAL_GAME"
+        | "SPEAKING_ROOM"
+        | "GOOGLE_MEET";
+      const targetLinkVal = String(e.target_link || e.link_target || "");
+      const createdBy = String(e.created_by || "");
+
+      const eventSubmissions = submissionRows
+        .filter((s) => String(s.event_id) === id)
+        .filter((s) => superAdmin || createdBy === user.id || String(s.student_id) === user.id)
+        .map((s) => ({
+          id: String(s.id),
+          studentId: String(s.student_id),
+          studentName: userMap.get(String(s.student_id))?.name || "Öğrenci",
+          answerText: String(s.answer_text || ""),
+          attachmentUrl: s.attachment_url ? String(s.attachment_url) : null,
+          attachmentName: s.attachment_name ? String(s.attachment_name) : null,
+          grade: typeof s.grade === "number" ? s.grade : null,
+          teacherFeedback: s.teacher_feedback ? String(s.teacher_feedback) : null,
+          submittedAt: String(s.submitted_at),
+        }));
+
+      const participantCount = attendanceRows.filter(
+        (a: { event_id: string }) => String(a.event_id) === id
+      ).length;
+      const attended = attendanceRows.some(
+        (a: { event_id: string; user_id: string }) =>
+          String(a.event_id) === id && String(a.user_id) === user.id
+      );
+
       return {
-        id: String(e.id),
+        id,
         title: String(e.title),
-        description: String(e.description),
-        topic: String(e.topic) as "GAME" | "FILM" | "SPEAKING_CLUB" | "LESSON",
-        delivery: String(e.delivery) as "INTERNAL_GAME" | "SPEAKING_ROOM" | "GOOGLE_MEET",
-        targetLink: String(e.target_link),
+        description: String(e.description || ""),
+        topic: topicVal,
+        delivery: deliveryVal,
+        targetLink: targetLinkVal,
         coverImageUrl: e.cover_image_url ? String(e.cover_image_url) : null,
         startsAt: String(e.starts_at),
-        createdBy: String(e.created_by),
-        creatorName: userMap.get(String(e.created_by))?.name || "Öğretmen",
-        audienceScope: String(e.audience_scope),
+        status: String(e.status || "scheduled"),
+        createdBy,
+        creatorName: userMap.get(createdBy)?.name || "Eğitmen",
+        audienceScope: String(e.audience_scope || "ALL"),
         audienceClassId: e.audience_class_id ? String(e.audience_class_id) : null,
         audienceGroupId: e.audience_group_id ? String(e.audience_group_id) : null,
         audienceStudentIds: customIds,
-        homework: e.homework_title || e.homework_pdf_url
+        homework: e.homework_title
           ? {
-              title: String(e.homework_title || e.homework_pdf_name || "Ders Ödevi (PDF)"),
+              title: String(e.homework_title),
               pdfUrl: e.homework_pdf_url ? String(e.homework_pdf_url) : null,
               pdfName: e.homework_pdf_name ? String(e.homework_pdf_name) : null,
             }
           : null,
-        attended: attendedSet.has(String(e.id)),
+        submissions: eventSubmissions,
+        participantCount,
+        attended,
+        canManage: superAdmin || createdBy === user.id,
       };
     })
-    .filter((e) => {
-      if (superAdmin || e.createdBy === user.id) return true;
-      if (e.audienceScope === "ALL") return true;
-      if (e.audienceScope === "CLASS" && e.audienceClassId && myClassIds.has(e.audienceClassId)) return true;
-      if (e.audienceScope === "GROUP" && e.audienceGroupId && myGroupIds.has(e.audienceGroupId)) return true;
-      if (e.audienceScope === "CUSTOM" && e.audienceStudentIds.includes(user.id)) return true;
+    .filter((evt) => {
+      if (superAdmin || evt.createdBy === user.id) return true;
+      if (evt.status === "cancelled") return false;
+      if (evt.audienceScope === "ALL") return true;
+      if (evt.audienceScope === "CLASS" && evt.audienceClassId) {
+        return myClassIds.has(evt.audienceClassId);
+      }
+      if (evt.audienceScope === "GROUP" && evt.audienceGroupId) {
+        return myGroupIds.has(evt.audienceGroupId);
+      }
+      if (evt.audienceScope === "CUSTOM") {
+        return evt.audienceStudentIds.includes(user.id);
+      }
       return false;
     });
 
-  // 6. Game Results (My results + scope-filtered class results respecting SuperAdmin teacher permission limits!)
-  const allGameRows = db
-    .prepare("SELECT * FROM game_results ORDER BY created_at DESC LIMIT 200")
-    .all() as Array<Record<string, unknown>>;
+  // Game Results (personal + scoped staff results)
+  const mapGameRow = (g: Record<string, unknown>) => ({
+    id: String(g.id),
+    userId: String(g.user_id),
+    userName: userMap.get(String(g.user_id))?.name || user.name,
+    gameSlug: String(g.game_slug),
+    gameTitle: String(g.game_title),
+    topic: String(g.topic),
+    cefrLevel: String(g.cefr_level || "B1"),
+    score: Number(g.score || 0),
+    totalQuestions: Number(g.total_questions || 1),
+    accuracyPct: Number(g.accuracy_pct || 0),
+    durationSeconds: Number(g.duration_seconds || 1),
+    mistakes: Array.isArray(g.mistakes) ? (g.mistakes as string[]).map(String) : [],
+    summaryText: String(g.summary_text || ""),
+    createdAt: String(g.created_at),
+  });
 
-  const cutoffMs = Date.now() - myPermission.metricsWindowDays * 86400_000;
-  const limitedStudentIds = new Set(
-    visibleStudents.slice(0, myPermission.maxStudentsVisible).map((s) => s.id)
-  );
+  const myGameResults = (myGamesRes.data || []).map(mapGameRow);
 
-  const mapGameRow = (r: Record<string, unknown>, includeMistakes: boolean) => {
-    let mistakes: string[] = [];
-    if (includeMistakes) {
-      try {
-        mistakes = JSON.parse(String(r.mistakes_json || "[]"));
-      } catch {
-        mistakes = [];
+  let staffGameResults: ReturnType<typeof mapGameRow>[] = [];
+  if (staff && permissions.canViewGameMetrics && scopedStudentIds.length > 0) {
+    const windowStart = new Date(
+      Date.now() - permissions.metricsWindowDays * 24 * 3600_000
+    ).toISOString();
+    const { data: staffRows } = await db
+      .from("game_results")
+      .select("*")
+      .in("user_id", scopedStudentIds.slice(0, permissions.maxStudentsVisible))
+      .gte("created_at", windowStart)
+      .order("created_at", { ascending: false })
+      .limit(150);
+
+    staffGameResults = (staffRows || []).map((row: Record<string, unknown>) => {
+      const mapped = mapGameRow(row);
+      if (!permissions.canViewErrorDetails && !superAdmin) {
+        mapped.mistakes = [];
       }
-    }
-    return {
-      id: String(r.id),
-      userId: String(r.user_id),
-      userName: userMap.get(String(r.user_id))?.name || "Öğrenci",
-      gameSlug: String(r.game_slug),
-      gameTitle: String(r.game_title),
-      topic: String(r.topic),
-      score: Number(r.score),
-      totalQuestions: Number(r.total_questions),
-      accuracyPct: Number(r.accuracy_pct),
-      durationSeconds: Number(r.duration_seconds),
-      mistakes,
-      summaryText: String(r.summary_text),
-      createdAt: String(r.created_at),
-    };
-  };
+      return mapped;
+    });
+  }
 
-  const myGameResults = allGameRows
-    .filter((r) => String(r.user_id) === user.id)
-    .map((r) => mapGameRow(r, true));
+  // Conversations list (Teachers + Classes + Groups + Scoped Students for staff)
+  const { data: recentChatRows } = await db
+    .from("chat_messages")
+    .select("scope, target_id, body, pdf_name, created_at")
+    .order("created_at", { ascending: false })
+    .limit(250);
 
-  const staffGameResults =
-    staff && myPermission.canViewGameMetrics
-      ? allGameRows
-          .filter(
-            (r) =>
-              limitedStudentIds.has(String(r.user_id)) &&
-              new Date(String(r.created_at)).getTime() >= cutoffMs
-          )
-          .map((r) => mapGameRow(r, superAdmin || myPermission.canViewErrorDetails))
-      : [];
-
-  // 7. Active Ringing Lesson Call for current user
-  const nowIso = new Date().toISOString();
-  const ringingRow = db
-    .prepare(
-      `
-      SELECT lc.*, u.name AS caller_name, e.delivery, e.target_link
-      FROM lesson_call_receipts lcr
-      JOIN lesson_calls lc ON lc.id = lcr.call_id
-      JOIN users u ON u.id = lc.caller_id
-      JOIN events e ON e.id = lc.event_id
-      WHERE lcr.user_id = ? AND lcr.status = 'ringing' AND lc.status IN ('ringing', 'active') AND lc.expires_at > ?
-      ORDER BY lc.created_at DESC
-      LIMIT 1
-    `
-    )
-    .get(user.id, nowIso) as Record<string, unknown> | undefined;
-
-  const incomingCall = ringingRow
-    ? {
-        id: String(ringingRow.id),
-        eventId: String(ringingRow.event_id),
-        eventTitle: String(ringingRow.event_title),
-        callerName: String(ringingRow.caller_name),
-        delivery: String(ringingRow.delivery),
-        targetLink: String(ringingRow.target_link),
-        expiresAt: String(ringingRow.expires_at),
-      }
-    : null;
-
-  // 8. Chat conversations list (WhatsApp-style: all Teachers + own Classes + own Groups + for Staff: scoped Students)
-  const msgCountMap = new Map<string, { lastText: string; lastAt: string }>();
-  const lastMsgs = db
-    .prepare("SELECT scope, target_id, body, pdf_name, lesson_call_event_title, created_at FROM chat_messages ORDER BY created_at DESC LIMIT 300")
-    .all() as Array<Record<string, unknown>>;
-
-  for (const m of lastMsgs) {
+  const lastMsgMap = new Map<string, { text: string; at: string }>();
+  for (const m of recentChatRows || []) {
     const key = `${m.scope}:${m.target_id}`;
-    if (!msgCountMap.has(key)) {
-      const preview = m.lesson_call_event_title
-        ? `📞 Ders Çağrısı: ${m.lesson_call_event_title}`
-        : m.pdf_name
-          ? `📎 PDF: ${m.pdf_name}`
-          : String(m.body || "");
-      msgCountMap.set(key, { lastText: preview, lastAt: String(m.created_at) });
+    if (!lastMsgMap.has(key)) {
+      lastMsgMap.set(key, {
+        text: String(m.body || (m.pdf_name ? `PDF: ${m.pdf_name}` : "Mesaj")),
+        at: String(m.created_at),
+      });
     }
   }
 
-  const directPeers = staff
-    ? [
-        ...teachers.filter((t) => t.id !== user.id),
-        ...visibleStudents.filter((s) => s.id !== user.id),
-      ]
-    : teachers.filter((t) => t.id !== user.id);
+  const conversations: Array<{
+    key: string;
+    scope: "DIRECT" | "CLASS" | "GROUP";
+    targetId: string;
+    name: string;
+    subtitle: string;
+    avatarUrl: string | null;
+    isOnline: boolean;
+    lastMessage: string | null;
+    lastAt: string | null;
+  }> = [];
 
-  const conversations = [
-    ...directPeers.map((peer) => {
-      const targetKey = makeDirectTargetKey(user.id, peer.id);
-      const last = msgCountMap.get(`DIRECT:${targetKey}`);
-      return {
-        key: `DIRECT:${peer.id}`,
-        scope: "DIRECT" as const,
-        targetId: peer.id,
-        name: peer.name,
-        subtitle: peer.roles.includes("TEACHER") ? "Öğretmen" : `Öğrenci · ${peer.targetLevel}`,
-        avatarUrl: peer.avatarUrl,
-        isOnline: peer.isOnline,
-        lastMessage: last?.lastText || null,
-        lastAt: last?.lastAt || null,
-      };
-    }),
-    ...classes.map((cls) => {
-      const last = msgCountMap.get(`CLASS:${cls.id}`);
-      return {
-        key: `CLASS:${cls.id}`,
-        scope: "CLASS" as const,
-        targetId: cls.id,
-        name: cls.name,
-        subtitle: `Sınıf · ${cls.studentIds.length} öğrenci`,
-        avatarUrl: null,
-        isOnline: true,
-        lastMessage: last?.lastText || null,
-        lastAt: last?.lastAt || null,
-      };
-    }),
-    ...groups.map((grp) => {
-      const last = msgCountMap.get(`GROUP:${grp.id}`);
-      return {
-        key: `GROUP:${grp.id}`,
-        scope: "GROUP" as const,
-        targetId: grp.id,
-        name: grp.name,
-        subtitle: `Özel Grup · ${grp.memberIds.length} üye`,
-        avatarUrl: null,
-        isOnline: true,
-        lastMessage: last?.lastText || null,
-        lastAt: last?.lastAt || null,
-      };
-    }),
-  ];
+  // Direct conversations with teachers (for everyone except self)
+  for (const t of teachers) {
+    if (t.id === user.id) continue;
+    const directKey = makeDirectTargetKey(user.id, t.id);
+    const last = lastMsgMap.get(`DIRECT:${directKey}`);
+    conversations.push({
+      key: `DIRECT:${t.id}`,
+      scope: "DIRECT",
+      targetId: t.id,
+      name: t.name,
+      subtitle: "Eğitmen",
+      avatarUrl: t.avatarUrl,
+      isOnline: t.isOnline,
+      lastMessage: last?.text || null,
+      lastAt: last?.at || null,
+    });
+  }
 
-  // 9. Recent personal activity logs
-  const myLogs = db
-    .prepare("SELECT id, event_type, details, created_at FROM activity_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 10")
-    .all(user.id) as Array<{ id: string; event_type: string; details: string; created_at: string }>;
+  // Staff can also DM their scoped students directly
+  if (staff) {
+    for (const s of visibleStudents) {
+      if (s.id === user.id || conversations.some((c) => c.key === `DIRECT:${s.id}`)) continue;
+      const directKey = makeDirectTargetKey(user.id, s.id);
+      const last = lastMsgMap.get(`DIRECT:${directKey}`);
+      conversations.push({
+        key: `DIRECT:${s.id}`,
+        scope: "DIRECT",
+        targetId: s.id,
+        name: s.name,
+        subtitle: `Öğrenci · ${s.targetLevel}`,
+        avatarUrl: s.avatarUrl,
+        isOnline: s.isOnline,
+        lastMessage: last?.text || null,
+        lastAt: last?.at || null,
+      });
+    }
+  }
+
+  for (const c of classes) {
+    const last = lastMsgMap.get(`CLASS:${c.id}`);
+    conversations.push({
+      key: `CLASS:${c.id}`,
+      scope: "CLASS",
+      targetId: c.id,
+      name: c.name,
+      subtitle: `Sınıf · ${c.level} (${c.studentIds.length} öğrenci)`,
+      avatarUrl: null,
+      isOnline: true,
+      lastMessage: last?.text || null,
+      lastAt: last?.at || null,
+    });
+  }
+
+  for (const g of groups) {
+    const last = lastMsgMap.get(`GROUP:${g.id}`);
+    conversations.push({
+      key: `GROUP:${g.id}`,
+      scope: "GROUP",
+      targetId: g.id,
+      name: g.name,
+      subtitle: `Özel Grup · ${g.memberIds.length} üye`,
+      avatarUrl: null,
+      isOnline: true,
+      lastMessage: last?.text || null,
+      lastAt: last?.at || null,
+    });
+  }
+
+  // Active incoming Lesson Call
+  let incomingCall: {
+    id: string;
+    eventId: string;
+    eventTitle: string;
+    callerName: string;
+    delivery: string;
+    targetLink: string;
+    expiresAt: string;
+  } | null = null;
+
+  for (const receipt of (callsRes.data || []) as Array<Record<string, unknown>>) {
+    const callObj = Array.isArray(receipt.lesson_calls)
+      ? receipt.lesson_calls[0]
+      : receipt.lesson_calls;
+    if (!callObj) continue;
+    const c = callObj as Record<string, unknown>;
+    const expiresAt = String(c.expires_at || "");
+    if (new Date(expiresAt).getTime() > Date.now() && String(c.status) === "ringing") {
+      const matchedEvt = events.find((e) => e.id === String(c.event_id));
+      incomingCall = {
+        id: String(c.id),
+        eventId: String(c.event_id),
+        eventTitle: String(c.event_title),
+        callerName: userMap.get(String(c.caller_id))?.name || "Eğitmen",
+        delivery: matchedEvt?.delivery || "GOOGLE_MEET",
+        targetLink: matchedEvt?.targetLink || "/events",
+        expiresAt,
+      };
+      break;
+    }
+  }
+
+  const vocabulary = (vocabRes.data || []).map((v: Record<string, unknown>) => ({
+    word: String(v.word),
+    translation: String(v.translation || ""),
+    exampleSentence: String(v.example_sentence || ""),
+    cefrLevel: String(v.cefr_level || "B1"),
+    masteryScore: Number(v.mastery_score || 0),
+    reviewCount: Number(v.review_count || 1),
+    nextReviewAt: String(v.next_review_at || new Date().toISOString()),
+  }));
+
+  const completedLessons = (lessonProgRes.data || []).map((lp: Record<string, unknown>) => ({
+    lessonSlug: String(lp.lesson_slug),
+    cefrLevel: String(lp.cefr_level || "B1"),
+    score: Number(lp.score || 0),
+    maxScore: Number(lp.max_score || 100),
+    completedAt: String(lp.completed_at),
+  }));
 
   return NextResponse.json({
     user,
-    permissions: myPermission,
+    permissions,
     speakingRooms,
     activeSpeakingRoomId,
     myMicMuted,
@@ -459,8 +575,15 @@ export async function GET() {
     visibleStudents,
     myGameResults,
     staffGameResults,
+    vocabulary,
+    completedLessons,
     conversations,
     incomingCall,
-    recentLogs: myLogs,
+    recentLogs: (logsRes.data || []).map((l: Record<string, unknown>) => ({
+      id: String(l.id),
+      event_type: String(l.event_type),
+      details: String(l.details),
+      created_at: String(l.created_at),
+    })),
   });
 }

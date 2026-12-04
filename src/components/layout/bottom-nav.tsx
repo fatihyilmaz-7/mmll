@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
+  BookOpen,
   Calendar,
   Gamepad2,
   GraduationCap,
@@ -22,15 +24,25 @@ import { Avatar } from "@/components/ui";
 export interface NavItem {
   key: string;
   href: string;
-  labelKey: string;
+  labelKey?: string;
   fallbackLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const CORE_NAV: NavItem[] = [
+const DESKTOP_CORE_NAV: NavItem[] = [
   { key: "home", href: "/", labelKey: "nav.home", fallbackLabel: "Ana Sayfa", icon: Home },
+  { key: "learn", href: "/learn", fallbackLabel: "Akademi & Kelime", icon: BookOpen },
   { key: "events", href: "/events", labelKey: "nav.events", fallbackLabel: "Etkinlikler", icon: Calendar },
   { key: "games", href: "/games", labelKey: "nav.gameSpace", fallbackLabel: "Game Space", icon: Gamepad2 },
+  { key: "contact", href: "/contact", labelKey: "nav.contact", fallbackLabel: "Sohbet", icon: MessageCircle },
+  { key: "profile", href: "/profile", labelKey: "nav.profile", fallbackLabel: "Profil", icon: User },
+];
+
+const MOBILE_CORE_NAV: NavItem[] = [
+  { key: "home", href: "/", labelKey: "nav.home", fallbackLabel: "Ana Sayfa", icon: Home },
+  { key: "learn", href: "/learn", fallbackLabel: "Akademi", icon: BookOpen },
+  { key: "events", href: "/events", labelKey: "nav.events", fallbackLabel: "Etkinlik", icon: Calendar },
+  { key: "games", href: "/games", labelKey: "nav.gameSpace", fallbackLabel: "Oyunlar", icon: Gamepad2 },
   { key: "contact", href: "/contact", labelKey: "nav.contact", fallbackLabel: "Sohbet", icon: MessageCircle },
   { key: "profile", href: "/profile", labelKey: "nav.profile", fallbackLabel: "Profil", icon: User },
 ];
@@ -53,7 +65,7 @@ export function BottomNav() {
 
   const mobileItems: NavItem[] = isSuperAdmin
     ? [
-        ...CORE_NAV,
+        ...MOBILE_CORE_NAV.slice(0, 5),
         {
           key: "admin",
           href: "/admin/dashboard",
@@ -62,34 +74,35 @@ export function BottomNav() {
           icon: ShieldCheck,
         },
       ]
-    : CORE_NAV;
+    : MOBILE_CORE_NAV;
 
   return (
     <nav
       aria-label={t("nav.ariaLabel")}
-      className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200/80 bg-white/95 px-1 py-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom,0px))] shadow-lg backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/95 md:hidden"
+      className="glass-panel fixed bottom-2.5 left-2.5 right-2.5 z-40 rounded-2xl border px-1.5 py-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom,0px))] shadow-glass md:hidden"
     >
-      <div className="flex items-center justify-around">
+      <div className="flex items-center justify-around gap-0.5">
         {mobileItems.map((item) => {
           const Icon = item.icon;
           const active = isActive(pathname, item.href);
+          const label = item.labelKey ? t(item.labelKey) : item.fallbackLabel;
           return (
             <Link
               key={item.key}
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex min-w-[48px] flex-1 flex-col items-center justify-center rounded-xl py-1 transition-all active:scale-95",
+                "relative flex min-w-[44px] flex-1 flex-col items-center justify-center rounded-xl py-1.5 transition-all active:scale-95",
                 active
                   ? item.key === "admin"
-                    ? "font-semibold text-indigo-600 dark:text-indigo-400"
-                    : "font-semibold text-primary-600 dark:text-primary-400"
-                  : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    ? "bg-indigo-500/15 font-bold text-indigo-500 dark:text-indigo-300"
+                    : "bg-primary-500/15 font-bold text-primary-600 dark:text-primary-300"
+                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
               )}
             >
-              <Icon className={cn("h-5 w-5 transition-transform", active && "scale-110")} />
-              <span className="mt-0.5 max-w-[60px] truncate text-[10px] leading-none tracking-tight">
-                {t(item.labelKey)}
+              <Icon className={cn("h-4 w-4 transition-transform", active && "scale-110")} />
+              <span className="mt-0.5 max-w-[56px] truncate text-[10px] leading-none tracking-tight">
+                {label}
               </span>
             </Link>
           );
@@ -109,42 +122,50 @@ export function DesktopSidebar() {
   }
 
   return (
-    <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col border-r border-slate-200/80 bg-white dark:border-slate-800/80 dark:bg-slate-900 sticky top-0 h-screen">
+    <aside className="glass-panel sticky top-3 hidden h-[calc(100vh-1.5rem)] rounded-[26px] border shadow-glass md:flex md:w-64 md:shrink-0 md:flex-col">
       {/* Brand */}
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-primary-600 to-indigo-500 text-base font-black text-white shadow-md">
+      <div className="flex items-center gap-3 border-b border-slate-200/70 px-5 py-4 dark:border-white/[0.06]">
+        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 via-brand-500 to-violet-500 text-base font-black text-white shadow-glow">
           LR
         </div>
         <div>
           <p className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
             {t("common.appName")}
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">English Academy</p>
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            Obsidian Studio
+          </p>
         </div>
       </div>
 
       {/* Navigation */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      <div className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
         <div className="space-y-1">
-          <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
             Platform
           </p>
-          {CORE_NAV.map((item) => {
+          {DESKTOP_CORE_NAV.map((item) => {
             const Icon = item.icon;
             const active = isActive(pathname, item.href);
+            const label = item.labelKey ? t(item.labelKey) : item.fallbackLabel;
             return (
               <Link
                 key={item.key}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
+                  "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all",
                   active
-                    ? "bg-primary-50 text-primary-700 dark:bg-primary-950/60 dark:text-primary-300"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    ? "bg-gradient-to-r from-primary-500/20 via-primary-500/10 to-transparent text-primary-700 ring-1 ring-inset ring-primary-500/30 shadow-sm dark:text-white"
+                    : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{t(item.labelKey)}</span>
+                <Icon
+                  className={cn(
+                    "h-4 w-4 shrink-0 transition-transform group-hover:scale-105",
+                    active && "text-primary-500 dark:text-primary-400"
+                  )}
+                />
+                <span>{label}</span>
               </Link>
             );
           })}
@@ -152,11 +173,11 @@ export function DesktopSidebar() {
           <button
             type="button"
             onClick={() => setSpeakingSheetOpen(true)}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/12 dark:text-emerald-300"
           >
             <Mic className="h-4 w-4 shrink-0" />
             <span>Speaking Club</span>
-            <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            <span className="ml-auto rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-600 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
               CANLI
             </span>
           </button>
@@ -164,16 +185,28 @@ export function DesktopSidebar() {
 
         {isStaff ? (
           <div className="space-y-1">
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
               Eğitmen Yönetimi
             </p>
+            <Link
+              href="/teacher/dashboard"
+              className={cn(
+                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
+                isActive(pathname, "/teacher/dashboard")
+                  ? "bg-amber-500/15 text-amber-700 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300"
+                  : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
+              )}
+            >
+              <BarChart3 className="h-4 w-4 shrink-0" />
+              <span>Öğretmen Paneli</span>
+            </Link>
             <Link
               href="/teacher/classes"
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
                 isActive(pathname, "/teacher/classes")
-                  ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-amber-500/15 text-amber-700 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300"
+                  : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
               )}
             >
               <GraduationCap className="h-4 w-4 shrink-0" />
@@ -184,7 +217,7 @@ export function DesktopSidebar() {
 
         {isSuperAdmin ? (
           <div className="space-y-1">
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+            <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-indigo-400">
               SuperAdmin
             </p>
             <Link
@@ -192,12 +225,12 @@ export function DesktopSidebar() {
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
                 isActive(pathname, "/admin/dashboard")
-                  ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-indigo-500/20 text-indigo-700 ring-1 ring-inset ring-indigo-500/35 dark:text-indigo-200"
+                  : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
               )}
             >
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>Analitik & Loglar</span>
+              <span>Kontrol Merkezi</span>
             </Link>
           </div>
         ) : null}
@@ -205,19 +238,21 @@ export function DesktopSidebar() {
 
       {/* Bottom User Profile */}
       {data?.user ? (
-        <div className="border-t border-slate-100 p-3 dark:border-slate-800">
-          <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-2.5 dark:bg-slate-800/60">
+        <div className="border-t border-slate-200/70 p-3 dark:border-white/[0.06]">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-slate-200/70 bg-white/60 p-2.5 shadow-sm dark:border-white/[0.08] dark:bg-white/[0.04]">
             <Avatar src={data.user.avatarUrl || undefined} fallback={data.user.name} size="sm" isOnline />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
                 {data.user.name}
               </p>
-              <p className="truncate text-[10px] text-slate-500">{data.user.email}</p>
+              <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                {data.user.email}
+              </p>
             </div>
             <button
               type="button"
               onClick={() => void logout()}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-500"
               title="Çıkış Yap"
               aria-label="Çıkış Yap"
             >

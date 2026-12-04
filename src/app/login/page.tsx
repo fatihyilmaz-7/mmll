@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Lock, Mail, ShieldCheck, ArrowRight } from "lucide-react";
+import { AlertTriangle, ArrowRight, Lock, Mail, ShieldCheck, Sparkles } from "lucide-react";
 import { Button, Card, Input } from "@/components/ui";
 
 export default function LoginPage() {
@@ -35,27 +35,32 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="w-full max-w-md space-y-5">
-      <div className="text-center space-y-2">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 to-indigo-500 text-xl font-black text-white shadow-lg shadow-primary-600/25">
+    <div className="w-full max-w-md space-y-6">
+      <div className="space-y-3 text-center">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 via-brand-500 to-violet-500 text-2xl font-black text-white shadow-glow ring-1 ring-white/25">
           LR
         </div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-          LangRoom Platformu
-        </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Canlı Speaking Club, ders etkinlikleri ve interaktif İngilizce eğitimi
-        </p>
+        <div className="space-y-1">
+          <span className="inline-flex items-center gap-1 rounded-full border border-primary-500/30 bg-primary-500/10 px-3 py-0.5 text-[11px] font-bold text-primary-600 dark:text-primary-300">
+            <Sparkles className="h-3 w-3" /> LangRoom Studio
+          </span>
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+            Hesabına Giriş Yap
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Canlı Speaking Club, CEFR Akademi, Etkinlikler ve 2D Arcade Oyun Alanı
+          </p>
+        </div>
       </div>
 
-      <Card className="p-6 shadow-xl border-slate-200/80 dark:border-slate-800">
+      <Card className="p-6 shadow-2xl">
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
             label="E-posta Adresi"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="ornek@langroom.app"
+            placeholder="ad.soyad@ornek.com"
             autoComplete="email"
             required
           />
@@ -70,38 +75,50 @@ export default function LoginPage() {
           />
 
           {error ? (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">
-              {error}
+            <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
             </div>
           ) : null}
 
-          <Button type="submit" size="lg" isLoading={loading} disabled={loading} className="w-full gap-1.5">
+          <Button
+            type="submit"
+            size="lg"
+            isLoading={loading}
+            disabled={loading}
+            className="w-full gap-1.5"
+          >
             Güvenli Giriş Yap
             <ArrowRight className="h-4 w-4" />
           </Button>
         </form>
 
-        <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
-          <Link href="/auth/forgot-password" className="hover:text-primary-600 hover:underline">
+        <div className="mt-4 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <Link href="/auth/forgot-password" className="hover:text-primary-400 hover:underline">
             Şifremi unuttum
           </Link>
-          <Link href="/register" className="font-semibold text-primary-600 hover:underline dark:text-primary-400">
-            Hesap Oluştur →
+          <Link
+            href="/register"
+            className="font-bold text-primary-600 hover:underline dark:text-primary-400"
+          >
+            Yeni Hesap Oluştur →
           </Link>
         </div>
 
-        <div className="mt-5 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>Scrypt şifreleme, HttpOnly oturum çerezi ve kaba kuvvet koruması aktiftir.</span>
+        <div className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200/70 bg-slate-50/80 px-3 py-2.5 text-[11px] text-slate-500 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-400">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+          <span>
+            Supabase Auth JWT, PostgreSQL Row Level Security (RLS) ve CSRF koruması aktiftir.
+          </span>
         </div>
       </Card>
 
-      <div className="flex items-center justify-center gap-4 text-[11px] text-slate-400">
+      <div className="flex items-center justify-center gap-5 text-[11px] text-slate-500 dark:text-slate-400">
         <span className="inline-flex items-center gap-1">
-          <Lock className="h-3 w-3" /> TLS / HttpOnly
+          <Lock className="h-3 w-3" /> TLS / HttpOnly Session
         </span>
         <span className="inline-flex items-center gap-1">
-          <Mail className="h-3 w-3" /> RBAC & Scope Korumalı
+          <Mail className="h-3 w-3" /> Role-Scoped Access
         </span>
       </div>
     </div>

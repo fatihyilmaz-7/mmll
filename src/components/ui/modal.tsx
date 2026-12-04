@@ -33,7 +33,7 @@ export function Modal({ isOpen, onClose, title, description, children, className
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-obsidian-950/75 backdrop-blur-md transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -42,13 +42,17 @@ export function Modal({ isOpen, onClose, title, description, children, className
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative z-50 w-full max-w-md rounded-card bg-white p-6 shadow-xl dark:bg-slate-900 dark:border dark:border-slate-800 space-y-4 animate-in fade-in-0 zoom-in-95",
+          "relative z-50 w-full max-w-lg space-y-4 rounded-[26px] border border-slate-200/80 bg-white/95 p-6 shadow-2xl backdrop-blur-xl dark:border-white/[0.1] dark:bg-obsidian-900/95",
           className
         )}
       >
         {(title || description) && (
           <div className="space-y-1 text-left">
-            {title && <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>}
+            {title && (
+              <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                {title}
+              </h2>
+            )}
             {description && (
               <p className="text-xs text-slate-500 dark:text-slate-400">{description}</p>
             )}

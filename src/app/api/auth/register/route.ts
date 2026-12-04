@@ -1,63 +1,140 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
-  createSessionForUser,
-  logActivity,
-  registerNewUser,
-  setSessionCookie,
-} from "@/lib/auth/local-auth";
+  getServerAuthClient,
+  getSessionPlatformUser,
+  hasServiceRoleKey,
+  isSupabaseConfigured,
+  logPlatformActivity,
+} from "@/lib/supabase/platform-db";
+import { getSupabaseSecretKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 const registerSchema = z.object({
+  name: z.string().min(2, "Ad Soyad en az 2 karakter olmalıdır.").max(100),
   email: z.string().email("Geçerli bir e-posta adresi giriniz."),
   password: z
     .string()
     .min(8, "Şifre en az 8 karakter olmalıdır.")
-    .regex(
-      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/,
-      "Şifre en az 1 büyük harf, 1 küçük harf ve 1 rakam içermelidir."
-    ),
-  display_name: z.string().min(2, "Ad soyad en az 2 karakter olmalıdır.").max(80),
+    .regex(/[A-Z]/, "Şifre en az bir büyük harf içermelidir.")
+    .regex(/[a-z]/, "Şifre en az bir küçük harf içermelidir.")
+    .regex(/[0-9]/, "Şifre en az bir rakam içermelidir."),
+  targetLevel: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).optional().default("B1"),
+  threeMonthGoal: z.string().max(400).optional().default(""),
 });
 
 export async function POST(req: NextRequest) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Geçersiz istek gövdesi." }, { status: 400 });
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "Supabase bağlantısı yapılandırılmamış. Lütfen önce Supabase URL ve API anahtarlarınızı kaydedin.",
+        code: "SUPABASE_NOT_CONFIGURED",
+      },
+      { status: 503 }
+    );
   }
 
-  const parsed = registerSchema.safeParse(body);
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Geçersiz JSON verisi." }, { status: 400 });
+  }
+
+  const parsed = registerSchema.safeParse(raw);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Doğrulama hatası", details: parsed.error.flatten().fieldErrors },
+      { error: parsed.error.issues[0]?.message || "Doğrulama hatası." },
       { status: 422 }
     );
   }
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
+  const email = parsed.data.email.trim().toLowerCase();
+  const displayName = parsed.data.name.trim();
+  const metadata = {
+    display_name: displayName,
+    name: displayName,
+    target_level: parsed.data.targetLevel,
+    three_month_goal: parsed.data.threeMonthGoal.trim(),
+  };
 
-  try {
-    const user = registerNewUser({
-      email: parsed.data.email,
+  // If Service Role Key is available, create confirmed user via Admin Auth API and sign them in immediately
+  if (hasServiceRoleKey()) {
+    const adminAuth = createClient(
+      getSupabaseUrl(),
+      getSupabaseSecretKey(),
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    );
+
+    const { error: createErr } = await adminAuth.auth.admin.createUser({
+      email,
       password: parsed.data.password,
-      name: parsed.data.display_name,
-      role: "STUDENT",
+      email_confirm: true,
+      user_metadata: metadata,
     });
 
-    const token = createSessionForUser(user.id, ip, req.headers.get("user-agent"));
-    setSessionCookie(token);
+    if (createErr) {
+      return NextResponse.json(
+        {
+          error: createErr.message.toLowerCase().includes("already")
+            ? "Bu e-posta adresi zaten kayıtlı."
+            : createErr.message,
+        },
+        { status: 409 }
+      );
+    }
 
-    logActivity({
+    const ssrClient = getServerAuthClient();
+    await ssrClient.auth.signInWithPassword({
+      email,
+      password: parsed.data.password,
+    });
+
+    const user = await getSessionPlatformUser();
+    if (user) {
+      await logPlatformActivity({
+        user,
+        eventType: "AUTH_REGISTER",
+        details: `Yeni hesap oluşturuldu (${user.roles.join(", ")})`,
+      });
+    }
+
+    return NextResponse.json({ ok: true, user, requiresEmailConfirmation: false }, { status: 201 });
+  }
+
+  // Standard Anon Key Supabase Auth SignUp
+  const ssrClient = getServerAuthClient();
+  const { data: signUpData, error: signUpErr } = await ssrClient.auth.signUp({
+    email,
+    password: parsed.data.password,
+    options: { data: metadata },
+  });
+
+  if (signUpErr) {
+    return NextResponse.json(
+      {
+        error: signUpErr.message.toLowerCase().includes("already")
+          ? "Bu e-posta adresi zaten kayıtlı."
+          : signUpErr.message,
+      },
+      { status: 400 }
+    );
+  }
+
+  const requiresEmailConfirmation = !signUpData.session;
+  const user = requiresEmailConfirmation ? null : await getSessionPlatformUser();
+
+  if (user) {
+    await logPlatformActivity({
       user,
       eventType: "AUTH_REGISTER",
-      details: `${user.name} (${user.email}) yeni hesap oluşturdu`,
-      ip,
+      details: `Yeni hesap oluşturuldu (${user.roles.join(", ")})`,
     });
-
-    return NextResponse.json({ user, message: "Hesabınız başarıyla oluşturuldu." }, { status: 201 });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Kayıt oluşturulamadı.";
-    return NextResponse.json({ error: message }, { status: 409 });
   }
+
+  return NextResponse.json(
+    { ok: true, user, requiresEmailConfirmation },
+    { status: 201 }
+  );
 }

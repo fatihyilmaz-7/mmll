@@ -1,8 +1,58 @@
 import { NextResponse, type NextRequest } from "next/server";
-import crypto from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { getDb } from "@/lib/db/sqlite";
-import { getSessionUser, isStaff, logActivity } from "@/lib/auth/local-auth";
+import {
+  getDbClient,
+  getSessionPlatformUser,
+  isStaff,
+  isSuperAdmin,
+  logPlatformActivity,
+  type AuthenticatedPlatformUser,
+} from "@/lib/supabase/platform-db";
+
+async function canAccessEvent(
+  db: SupabaseClient,
+  user: AuthenticatedPlatformUser,
+  evt: Record<string, unknown>
+): Promise<boolean> {
+  if (isSuperAdmin(user) || String(evt.created_by) === user.id) return true;
+  if (String(evt.status) === "cancelled" || String(evt.status) === "draft") return false;
+  const scope = String(evt.audience_scope || "ALL");
+  if (scope === "ALL") return true;
+  if (scope === "CUSTOM") {
+    const ids = Array.isArray(evt.audience_student_ids)
+      ? (evt.audience_student_ids as string[]).map(String)
+      : [];
+    return ids.includes(user.id);
+  }
+  if (scope === "CLASS" && evt.audience_class_id) {
+    const [{ data: cs }, { data: ct }] = await Promise.all([
+      db
+        .from("class_students")
+        .select("student_id")
+        .eq("class_id", String(evt.audience_class_id))
+        .eq("student_id", user.id)
+        .maybeSingle(),
+      db
+        .from("class_teachers")
+        .select("teacher_id")
+        .eq("class_id", String(evt.audience_class_id))
+        .eq("teacher_id", user.id)
+        .maybeSingle(),
+    ]);
+    return Boolean(cs || ct);
+  }
+  if (scope === "GROUP" && evt.audience_group_id) {
+    const { data: gm } = await db
+      .from("custom_group_members")
+      .select("user_id")
+      .eq("group_id", String(evt.audience_group_id))
+      .eq("user_id", user.id)
+      .maybeSingle();
+    return Boolean(gm);
+  }
+  return false;
+}
 
 const DEFAULT_SVG_BY_TOPIC: Record<string, string> = {
   GAME: "/assets/event-defaults/game.svg",
@@ -11,23 +61,42 @@ const DEFAULT_SVG_BY_TOPIC: Record<string, string> = {
   LESSON: "/assets/event-defaults/lesson.svg",
 };
 
+const eventFields = {
+  title: z.string().min(3, "Başlık en az 3 karakter olmalıdır.").max(200),
+  description: z.string().min(3, "Açıklama zorunludur.").max(2000),
+  topic: z.enum(["GAME", "FILM", "SPEAKING_CLUB", "LESSON"]),
+  delivery: z.enum(["INTERNAL_GAME", "SPEAKING_ROOM", "GOOGLE_MEET"]),
+  targetLink: z.string().min(1, "Etkinlik linki veya hedefi zorunludur.").max(500),
+  coverImageUrl: z.string().optional().nullable(),
+  startsAt: z.string().min(1),
+  status: z.enum(["draft", "scheduled", "live", "ended", "cancelled"]).optional().default("scheduled"),
+  audienceScope: z.enum(["ALL", "CLASS", "GROUP", "CUSTOM"]),
+  audienceClassId: z.string().optional().nullable(),
+  audienceGroupId: z.string().optional().nullable(),
+  audienceStudentIds: z.array(z.string()).default([]),
+  homeworkTitle: z.string().optional().nullable(),
+  homeworkPdfUrl: z.string().optional().nullable(),
+  homeworkPdfName: z.string().optional().nullable(),
+};
+
 const eventActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create"),
-    title: z.string().min(3, "Başlık en az 3 karakter olmalıdır.").max(160),
-    description: z.string().min(3, "Açıklama zorunludur.").max(1000),
-    topic: z.enum(["GAME", "FILM", "SPEAKING_CLUB", "LESSON"]),
-    delivery: z.enum(["INTERNAL_GAME", "SPEAKING_ROOM", "GOOGLE_MEET"]),
-    targetLink: z.string().min(1, "Etkinlik linki veya hedefi zorunludur.").max(500),
-    coverImageUrl: z.string().optional().nullable(),
-    startsAt: z.string().min(1),
-    audienceScope: z.enum(["ALL", "CLASS", "GROUP", "CUSTOM"]),
-    audienceClassId: z.string().optional().nullable(),
-    audienceGroupId: z.string().optional().nullable(),
-    audienceStudentIds: z.array(z.string()).default([]),
-    homeworkTitle: z.string().optional().nullable(),
-    homeworkPdfUrl: z.string().optional().nullable(),
-    homeworkPdfName: z.string().optional().nullable(),
+    ...eventFields,
+  }),
+  z.object({
+    action: z.literal("update"),
+    eventId: z.string().min(1),
+    ...eventFields,
+  }),
+  z.object({
+    action: z.literal("delete"),
+    eventId: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal("update_status"),
+    eventId: z.string().min(1),
+    status: z.enum(["draft", "scheduled", "live", "ended", "cancelled"]),
   }),
   z.object({
     action: z.literal("join"),
@@ -40,88 +109,233 @@ const eventActionSchema = z.discriminatedUnion("action", [
     homeworkPdfUrl: z.string().min(1),
     homeworkPdfName: z.string().min(1),
   }),
+  z.object({
+    action: z.literal("submit_homework"),
+    eventId: z.string().min(1),
+    answerText: z.string().min(1, "Cevap metni veya açıklama yazınız.").max(4000),
+    attachmentUrl: z.string().optional().nullable(),
+    attachmentName: z.string().optional().nullable(),
+  }),
+  z.object({
+    action: z.literal("grade_homework"),
+    submissionId: z.string().min(1),
+    grade: z.number().int().min(0).max(100),
+    teacherFeedback: z.string().max(2000).optional().default(""),
+  }),
 ]);
 
 export async function POST(req: NextRequest) {
-  const user = getSessionUser();
+  const user = await getSessionPlatformUser();
   if (!user) return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
 
-  let body: unknown;
+  let raw: unknown;
   try {
-    body = await req.json();
+    raw = await req.json();
   } catch {
     return NextResponse.json({ error: "Geçersiz JSON." }, { status: 400 });
   }
 
-  const parsed = eventActionSchema.safeParse(body);
+  const parsed = eventActionSchema.safeParse(raw);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Doğrulama hatası", details: parsed.error.flatten() }, { status: 422 });
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Doğrulama hatası." },
+      { status: 422 }
+    );
   }
 
-  const db = getDb();
-  const now = new Date().toISOString();
+  const db = getDbClient();
   const data = parsed.data;
+  const now = new Date().toISOString();
 
   if (data.action === "create") {
     if (!isStaff(user)) {
-      return NextResponse.json({ error: "Etkinlik oluşturma yetkisi öğretmen ve yöneticilere aittir." }, { status: 403 });
+      return NextResponse.json(
+        { error: "Etkinlik oluşturma yetkisi öğretmen ve yöneticilere aittir." },
+        { status: 403 }
+      );
+    }
+    if (data.delivery === "GOOGLE_MEET" && !data.targetLink.trim().startsWith("https://")) {
+      return NextResponse.json(
+        { error: "Google Meet bağlantısı https:// ile başlamalıdır." },
+        { status: 422 }
+      );
     }
 
-    const id = `evt-${crypto.randomUUID().slice(0, 8)}`;
-    const cover = data.coverImageUrl && data.coverImageUrl.trim()
-      ? data.coverImageUrl.trim()
-      : DEFAULT_SVG_BY_TOPIC[data.topic];
+    const cover =
+      data.coverImageUrl && data.coverImageUrl.trim()
+        ? data.coverImageUrl.trim()
+        : DEFAULT_SVG_BY_TOPIC[data.topic];
 
-    db.prepare(
-      `
-      INSERT INTO events (
-        id, title, description, topic, delivery, target_link, cover_image_url, starts_at,
-        created_by, audience_scope, audience_class_id, audience_group_id, audience_student_ids_json,
-        homework_title, homework_pdf_url, homework_pdf_name, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?)
-    `
-    ).run(
-      id,
-      data.title.trim(),
-      data.description.trim(),
-      data.topic,
-      data.delivery,
-      data.targetLink.trim(),
-      cover,
-      new Date(data.startsAt).toISOString(),
-      user.id,
-      data.audienceScope,
-      data.audienceClassId || null,
-      data.audienceGroupId || null,
-      JSON.stringify(data.audienceStudentIds || []),
-      data.homeworkTitle?.trim() || null,
-      data.homeworkPdfUrl || null,
-      data.homeworkPdfName || null,
-      now
-    );
+    const { data: created, error } = await db
+      .from("events")
+      .insert({
+        title: data.title.trim(),
+        description: data.description.trim(),
+        topic: data.topic,
+        delivery: data.delivery,
+        target_link: data.targetLink.trim(),
+        cover_image_url: cover,
+        starts_at: new Date(data.startsAt).toISOString(),
+        status: data.status || "scheduled",
+        created_by: user.id,
+        audience_scope: data.audienceScope,
+        audience_class_id: data.audienceScope === "CLASS" ? data.audienceClassId || null : null,
+        audience_group_id: data.audienceScope === "GROUP" ? data.audienceGroupId || null : null,
+        audience_student_ids: data.audienceScope === "CUSTOM" ? data.audienceStudentIds : [],
+        homework_title: data.homeworkTitle?.trim() || null,
+        homework_pdf_url: data.homeworkPdfUrl || null,
+        homework_pdf_name: data.homeworkPdfName || null,
+        updated_at: now,
+      })
+      .select("id")
+      .single();
 
-    logActivity({
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    await logPlatformActivity({
       user,
       eventType: "EVENT_CREATED",
       details: `Yeni etkinlik oluşturuldu: ${data.title} (${data.topic} · ${data.audienceScope})`,
     });
+    return NextResponse.json({ ok: true, id: created.id }, { status: 201 });
+  }
 
-    return NextResponse.json({ ok: true, id }, { status: 201 });
+  if (data.action === "update") {
+    const { data: existing } = await db
+      .from("events")
+      .select("id, created_by, title")
+      .eq("id", data.eventId)
+      .maybeSingle();
+
+    if (!existing) return NextResponse.json({ error: "Etkinlik bulunamadı." }, { status: 404 });
+
+    // SUPER_ADMIN can edit ANY event; Teachers can edit their own events
+    if (!isSuperAdmin(user) && String(existing.created_by) !== user.id) {
+      return NextResponse.json(
+        { error: "Yalnızca SuperAdmin tüm etkinlikleri düzenleyebilir; öğretmenler kendi etkinliklerini düzenler." },
+        { status: 403 }
+      );
+    }
+    if (data.delivery === "GOOGLE_MEET" && !data.targetLink.trim().startsWith("https://")) {
+      return NextResponse.json(
+        { error: "Google Meet bağlantısı https:// ile başlamalıdır." },
+        { status: 422 }
+      );
+    }
+
+    const cover =
+      data.coverImageUrl && data.coverImageUrl.trim()
+        ? data.coverImageUrl.trim()
+        : DEFAULT_SVG_BY_TOPIC[data.topic];
+
+    const { error } = await db
+      .from("events")
+      .update({
+        title: data.title.trim(),
+        description: data.description.trim(),
+        topic: data.topic,
+        delivery: data.delivery,
+        target_link: data.targetLink.trim(),
+        cover_image_url: cover,
+        starts_at: new Date(data.startsAt).toISOString(),
+        status: data.status || "scheduled",
+        audience_scope: data.audienceScope,
+        audience_class_id: data.audienceScope === "CLASS" ? data.audienceClassId || null : null,
+        audience_group_id: data.audienceScope === "GROUP" ? data.audienceGroupId || null : null,
+        audience_student_ids: data.audienceScope === "CUSTOM" ? data.audienceStudentIds : [],
+        homework_title: data.homeworkTitle?.trim() || null,
+        homework_pdf_url: data.homeworkPdfUrl || null,
+        homework_pdf_name: data.homeworkPdfName || null,
+        updated_at: now,
+      })
+      .eq("id", data.eventId);
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    await logPlatformActivity({
+      user,
+      eventType: "EVENT_UPDATED",
+      details: `Etkinlik güncellendi: ${data.title} (${data.status})`,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (data.action === "update_status") {
+    const { data: existing } = await db
+      .from("events")
+      .select("id, created_by, title")
+      .eq("id", data.eventId)
+      .maybeSingle();
+
+    if (!existing) return NextResponse.json({ error: "Etkinlik bulunamadı." }, { status: 404 });
+    if (!isSuperAdmin(user) && String(existing.created_by) !== user.id) {
+      return NextResponse.json({ error: "Etkinlik durumunu değiştirme yetkiniz yok." }, { status: 403 });
+    }
+
+    const { error } = await db
+      .from("events")
+      .update({ status: data.status, updated_at: now })
+      .eq("id", data.eventId);
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    await logPlatformActivity({
+      user,
+      eventType: "EVENT_STATUS_CHANGED",
+      details: `${existing.title} etkinlik durumu değiştirildi: ${data.status}`,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (data.action === "delete") {
+    const { data: existing } = await db
+      .from("events")
+      .select("id, created_by, title")
+      .eq("id", data.eventId)
+      .maybeSingle();
+
+    if (!existing) return NextResponse.json({ error: "Etkinlik bulunamadı." }, { status: 404 });
+
+    // SUPER_ADMIN can delete ANY event; creator teacher can delete their own
+    if (!isSuperAdmin(user) && String(existing.created_by) !== user.id) {
+      return NextResponse.json(
+        { error: "Bu etkinliği silme yetkiniz yok." },
+        { status: 403 }
+      );
+    }
+
+    const { error } = await db.from("events").delete().eq("id", data.eventId);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    await logPlatformActivity({
+      user,
+      eventType: "EVENT_DELETED",
+      details: `Etkinlik silindi: ${existing.title}`,
+    });
+    return NextResponse.json({ ok: true });
   }
 
   if (data.action === "join") {
-    const evt = db.prepare("SELECT id, title FROM events WHERE id = ?").get(data.eventId) as
-      | { id: string; title: string }
-      | undefined;
+    const { data: evt } = await db
+      .from("events")
+      .select("id, title, created_by, status, audience_scope, audience_class_id, audience_group_id, audience_student_ids")
+      .eq("id", data.eventId)
+      .maybeSingle();
     if (!evt) return NextResponse.json({ error: "Etkinlik bulunamadı." }, { status: 404 });
+    if (!(await canAccessEvent(db, user, evt))) {
+      return NextResponse.json({ error: "Bu etkinliğe katılma yetkiniz bulunmuyor." }, { status: 403 });
+    }
 
-    db.prepare("INSERT OR IGNORE INTO event_attendances (event_id, user_id, joined_at) VALUES (?, ?, ?)").run(
-      data.eventId,
-      user.id,
-      now
+    await db.from("event_attendances").upsert(
+      {
+        event_id: data.eventId,
+        user_id: user.id,
+        joined_at: now,
+      },
+      { onConflict: "event_id,user_id" }
     );
 
-    logActivity({
+    await logPlatformActivity({
       user,
       eventType: "EVENT_JOINED",
       details: `${evt.title} etkinliğine katıldı`,
@@ -133,14 +347,103 @@ export async function POST(req: NextRequest) {
     if (!isStaff(user)) {
       return NextResponse.json({ error: "Yetkisiz işlem." }, { status: 403 });
     }
-    db.prepare(
-      "UPDATE events SET homework_title = ?, homework_pdf_url = ?, homework_pdf_name = ? WHERE id = ?"
-    ).run(data.homeworkTitle.trim(), data.homeworkPdfUrl, data.homeworkPdfName, data.eventId);
+    const { data: existingEvt } = await db
+      .from("events")
+      .select("id, created_by")
+      .eq("id", data.eventId)
+      .maybeSingle();
+    if (!existingEvt) return NextResponse.json({ error: "Etkinlik bulunamadı." }, { status: 404 });
+    if (!isSuperAdmin(user) && String(existingEvt.created_by) !== user.id) {
+      return NextResponse.json({ error: "Bu etkinliğe ödev ekleme yetkiniz yok." }, { status: 403 });
+    }
 
-    logActivity({
+    const { error } = await db
+      .from("events")
+      .update({
+        homework_title: data.homeworkTitle.trim(),
+        homework_pdf_url: data.homeworkPdfUrl,
+        homework_pdf_name: data.homeworkPdfName,
+        updated_at: now,
+      })
+      .eq("id", data.eventId);
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    await logPlatformActivity({
       user,
       eventType: "EVENT_HOMEWORK_ATTACHED",
       details: `Etkinliğe ödev PDF eklendi: ${data.homeworkTitle}`,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (data.action === "submit_homework") {
+    const { data: evt } = await db
+      .from("events")
+      .select("id, created_by, status, audience_scope, audience_class_id, audience_group_id, audience_student_ids")
+      .eq("id", data.eventId)
+      .maybeSingle();
+    if (!evt) return NextResponse.json({ error: "Etkinlik bulunamadı." }, { status: 404 });
+    if (!(await canAccessEvent(db, user, evt))) {
+      return NextResponse.json({ error: "Bu etkinlik ödevine erişim yetkiniz yok." }, { status: 403 });
+    }
+
+    const { error } = await db.from("homework_submissions").upsert(
+      {
+        event_id: data.eventId,
+        student_id: user.id,
+        answer_text: data.answerText.trim(),
+        attachment_url: data.attachmentUrl || null,
+        attachment_name: data.attachmentName || null,
+        submitted_at: now,
+      },
+      { onConflict: "event_id,student_id" }
+    );
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    await logPlatformActivity({
+      user,
+      eventType: "HOMEWORK_SUBMITTED",
+      details: `Etkinlik ödevi teslim edildi (${data.eventId})`,
+    });
+    return NextResponse.json({ ok: true }, { status: 201 });
+  }
+
+  if (data.action === "grade_homework") {
+    if (!isStaff(user)) {
+      return NextResponse.json({ error: "Notlandırma yalnızca eğitmenlere aittir." }, { status: 403 });
+    }
+
+    const { data: sub, error } = await db
+      .from("homework_submissions")
+      .update({
+        grade: data.grade,
+        teacher_feedback: data.teacherFeedback.trim() || null,
+        graded_by: user.id,
+        graded_at: now,
+      })
+      .eq("id", data.submissionId)
+      .select("student_id")
+      .maybeSingle();
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    if (sub?.student_id) {
+      await db.from("notifications").insert({
+        user_id: sub.student_id,
+        type: "system",
+        payload: {
+          title: `Ödeviniz Değerlendirildi: ${data.grade}/100`,
+          body: data.teacherFeedback || "Eğitmeniniz ödevinizi puanladı.",
+        },
+      });
+    }
+
+    await logPlatformActivity({
+      user,
+      eventType: "HOMEWORK_GRADED",
+      details: `Ödev puanlandı: ${data.grade}/100`,
     });
     return NextResponse.json({ ok: true });
   }

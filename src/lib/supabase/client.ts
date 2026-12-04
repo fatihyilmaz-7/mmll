@@ -1,14 +1,17 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { Database } from "@/types/database.types";
+import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 /**
- * Creates a Supabase client for Client Components.
- * Caches instance in browser runtime.
+ * Creates a Supabase client for Client Components (fail-closed if env vars missing).
  */
 export function createClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "http://localhost:54321";
-  const supabaseAnonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy";
+  const supabaseUrl = getSupabaseUrl();
+  const supabaseKey = getSupabasePublishableKey();
 
-  return createBrowserClient<Database>(supabaseUrl, supabaseAnonKey);
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error("Supabase URL veya Publishable Key tanımlı değil.");
+  }
+
+  return createBrowserClient<Database>(supabaseUrl, supabaseKey);
 }

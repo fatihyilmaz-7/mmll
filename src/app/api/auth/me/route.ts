@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/local-auth";
+import { getSessionPlatformUser, isSupabaseConfigured } from "@/lib/supabase/platform-db";
 
 export async function GET() {
-  const user = getSessionUser();
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ error: "Supabase yapılandırılmadı." }, { status: 503 });
+  }
+  const user = await getSessionPlatformUser();
   if (!user) {
     return NextResponse.json({ error: "Oturum bulunamadı." }, { status: 401 });
   }

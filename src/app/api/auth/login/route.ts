@@ -1,71 +1,93 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
-  authenticateUser,
-  checkLoginRateLimit,
-  clearFailedLogins,
-  createSessionForUser,
-  logActivity,
-  recordFailedLogin,
-  setSessionCookie,
-} from "@/lib/auth/local-auth";
+  getServerAuthClient,
+  getSessionPlatformUser,
+  isSupabaseConfigured,
+  logPlatformActivity,
+} from "@/lib/supabase/platform-db";
 
 const loginSchema = z.object({
   email: z.string().email("Geçerli bir e-posta adresi giriniz."),
-  password: z.string().min(1, "Şifre zorunludur."),
+  password: z.string().min(6, "Şifre en az 6 karakter olmalıdır."),
 });
 
+// In-memory brute-force guard per email+IP (5 failed attempts -> 15 min cooldown)
+const failedLoginMap = new Map<string, { count: number; lockedUntil: number }>();
+
 export async function POST(req: NextRequest) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Geçersiz istek gövdesi." }, { status: 400 });
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "Supabase bağlantısı yapılandırılmamış. Lütfen giriş ekranındaki Supabase Kurulum panelinden URL ve API anahtarlarınızı kaydedin.",
+        code: "SUPABASE_NOT_CONFIGURED",
+      },
+      { status: 503 }
+    );
   }
 
-  const parsed = loginSchema.safeParse(body);
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Geçersiz JSON verisi." }, { status: 400 });
+  }
+
+  const parsed = loginSchema.safeParse(raw);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Doğrulama hatası", details: parsed.error.flatten().fieldErrors },
+      { error: parsed.error.issues[0]?.message || "Doğrulama hatası." },
       { status: 422 }
     );
   }
 
   const email = parsed.data.email.trim().toLowerCase();
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
-  const rateKey = `${email}:${ip}`;
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const throttleKey = `${email}:${ip}`;
+  const existingThrottle = failedLoginMap.get(throttleKey);
 
-  const limit = checkLoginRateLimit(rateKey);
-  if (!limit.allowed) {
+  if (existingThrottle && existingThrottle.lockedUntil > Date.now()) {
+    const mins = Math.ceil((existingThrottle.lockedUntil - Date.now()) / 60_000);
     return NextResponse.json(
-      { error: `Çok fazla hatalı giriş denemesi. Lütfen ${limit.retryMinutes} dakika sonra tekrar deneyin.` },
+      { error: `Çok fazla hatalı giriş denemesi. Lütfen ${mins} dakika sonra tekrar deneyin.` },
       { status: 429 }
     );
   }
 
-  const user = authenticateUser(email, parsed.data.password);
-  if (!user) {
-    recordFailedLogin(rateKey);
-    logActivity({
-      userName: email,
-      userRoles: "GUEST",
-      eventType: "AUTH_LOGIN_FAILED",
-      details: `Başarısız giriş denemesi (${email})`,
-      ip,
-    });
-    return NextResponse.json({ error: "E-posta veya şifre hatalı." }, { status: 401 });
-  }
-
-  clearFailedLogins(rateKey);
-  const token = createSessionForUser(user.id, ip, req.headers.get("user-agent"));
-  setSessionCookie(token);
-
-  logActivity({
-    user,
-    eventType: "AUTH_LOGIN",
-    details: `${user.name} platforma giriş yaptı`,
-    ip,
+  const supabase = getServerAuthClient();
+  const { error } = await supabase.auth.signInWithPassword({
+    email,
+    password: parsed.data.password,
   });
 
-  return NextResponse.json({ user, message: "Giriş başarılı." }, { status: 200 });
+  if (error) {
+    const count = (existingThrottle?.count || 0) + 1;
+    failedLoginMap.set(throttleKey, {
+      count,
+      lockedUntil: count >= 5 ? Date.now() + 15 * 60_000 : 0,
+    });
+    return NextResponse.json(
+      {
+        error:
+          error.message.toLowerCase().includes("email not confirmed")
+            ? "E-posta adresiniz henüz doğrulanmamış. Lütfen gelen kutunuzu kontrol edin."
+            : "E-posta veya şifre hatalı.",
+      },
+      { status: 401 }
+    );
+  }
+
+  failedLoginMap.delete(throttleKey);
+
+  const user = await getSessionPlatformUser();
+  if (user) {
+    await logPlatformActivity({
+      user,
+      eventType: "AUTH_LOGIN",
+      details: "Supabase Auth ile güvenli oturum açıldı",
+    });
+  }
+
+  return NextResponse.json({ ok: true, user });
 }

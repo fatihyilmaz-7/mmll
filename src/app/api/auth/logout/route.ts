@@ -1,17 +1,23 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { clearSessionCookie, getSessionUser, logActivity } from "@/lib/auth/local-auth";
+import { NextResponse } from "next/server";
+import {
+  getServerAuthClient,
+  getSessionPlatformUser,
+  isSupabaseConfigured,
+  logPlatformActivity,
+} from "@/lib/supabase/platform-db";
 
-export async function POST(req: NextRequest) {
-  const user = getSessionUser();
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
-  if (user) {
-    logActivity({
-      user,
-      eventType: "AUTH_LOGOUT",
-      details: `${user.name} oturumu kapattı`,
-      ip,
-    });
+export async function POST() {
+  if (isSupabaseConfigured()) {
+    const user = await getSessionPlatformUser();
+    if (user) {
+      await logPlatformActivity({
+        user,
+        eventType: "AUTH_LOGOUT",
+        details: "Kullanıcı güvenli çıkış yaptı",
+      });
+    }
+    const supabase = getServerAuthClient();
+    await supabase.auth.signOut();
   }
-  clearSessionCookie();
   return NextResponse.json({ ok: true });
 }

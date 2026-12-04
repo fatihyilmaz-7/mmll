@@ -14,8 +14,8 @@ interface ThemeContextType {
 const ThemeContext = React.createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = React.useState<Theme>("system");
-  const [resolvedTheme, setResolvedTheme] = React.useState<"light" | "dark">("light");
+  const [theme, setThemeState] = React.useState<Theme>("dark");
+  const [resolvedTheme, setResolvedTheme] = React.useState<"light" | "dark">("dark");
 
   React.useEffect(() => {
     const saved = localStorage.getItem("langroom-theme") as Theme | null;

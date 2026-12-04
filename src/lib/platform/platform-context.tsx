@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export type PlatformRole = "STUDENT" | "TEACHER" | "SUPER_ADMIN";
 
@@ -12,9 +14,11 @@ export interface PlatformUser {
   roles: PlatformRole[];
   avatarUrl: string | null;
   targetLevel: string;
+  currentLevel: string;
   targetLanguage: string;
   threeMonthGoal: string;
   streakDays: number;
+  xpPoints: number;
   status: string;
 }
 
@@ -34,6 +38,7 @@ export interface SpeakingRoomDTO {
   title: string;
   topic: string;
   level: string;
+  createdBy?: string;
   isRecordingActive: boolean;
   activeCount: number;
   teachers: Array<{ id: string; name: string; avatarUrl: string | null; isMuted: boolean }>;
@@ -47,6 +52,18 @@ export interface SpeakingRoomDTO {
   }>;
 }
 
+export interface HomeworkSubmissionDTO {
+  id: string;
+  studentId: string;
+  studentName: string;
+  answerText: string;
+  attachmentUrl: string | null;
+  attachmentName: string | null;
+  grade: number | null;
+  teacherFeedback: string | null;
+  submittedAt: string;
+}
+
 export interface EventDTO {
   id: string;
   title: string;
@@ -56,6 +73,7 @@ export interface EventDTO {
   targetLink: string;
   coverImageUrl: string | null;
   startsAt: string;
+  status: "draft" | "scheduled" | "live" | "ended" | "cancelled" | string;
   createdBy: string;
   creatorName: string;
   audienceScope: string;
@@ -63,7 +81,10 @@ export interface EventDTO {
   audienceGroupId: string | null;
   audienceStudentIds: string[];
   homework: { title: string; pdfUrl: string | null; pdfName: string | null } | null;
+  submissions: HomeworkSubmissionDTO[];
+  participantCount: number;
   attended: boolean;
+  canManage: boolean;
 }
 
 export interface GameResultDTO {
@@ -73,6 +94,7 @@ export interface GameResultDTO {
   gameSlug: string;
   gameTitle: string;
   topic: string;
+  cefrLevel?: string;
   score: number;
   totalQuestions: number;
   accuracyPct: number;
@@ -80,6 +102,24 @@ export interface GameResultDTO {
   mistakes: string[];
   summaryText: string;
   createdAt: string;
+}
+
+export interface VocabularyItemDTO {
+  word: string;
+  translation: string;
+  exampleSentence: string;
+  cefrLevel: string;
+  masteryScore: number;
+  reviewCount: number;
+  nextReviewAt: string;
+}
+
+export interface CompletedLessonDTO {
+  lessonSlug: string;
+  cefrLevel: string;
+  score: number;
+  maxScore: number;
+  completedAt: string;
 }
 
 export interface ConversationDTO {
@@ -128,6 +168,7 @@ export interface PersonSummaryDTO {
   roles: string[];
   avatarUrl: string | null;
   targetLevel: string;
+  currentLevel?: string;
   isOnline: boolean;
   lastSeenAt: string;
 }
@@ -145,6 +186,8 @@ export interface PlatformSnapshot {
   visibleStudents: PersonSummaryDTO[];
   myGameResults: GameResultDTO[];
   staffGameResults: GameResultDTO[];
+  vocabulary: VocabularyItemDTO[];
+  completedLessons: CompletedLessonDTO[];
   conversations: ConversationDTO[];
   incomingCall: IncomingCallDTO | null;
   recentLogs: Array<{ id: string; event_type: string; details: string; created_at: string }>;
@@ -182,7 +225,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     if (isAuthPage) return;
     try {
       const res = await fetch("/api/platform/state", { cache: "no-store" });
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 503) {
         setData(null);
         router.replace("/login");
         return;
@@ -192,24 +235,59 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         setData(snapshot);
       }
     } catch {
-      // Transient network error ignored on background poll
+      // Transient network error ignored
     } finally {
       setLoading(false);
     }
   }, [isAuthPage, router]);
 
+  // Initial fetch + Supabase Realtime channel subscription + fallback poll
   React.useEffect(() => {
     if (isAuthPage) {
       setLoading(false);
       return;
     }
+
     void refresh();
+
+    let cleanupRealtime: (() => void) | undefined;
+    try {
+      if (isSupabaseConfigured()) {
+        const supabase = createClient();
+        const channel = supabase
+          .channel("langroom-live-sync")
+          .on("postgres_changes", { event: "*", schema: "public", table: "speaking_rooms" }, () => {
+            void refresh();
+          })
+          .on("postgres_changes", { event: "*", schema: "public", table: "events" }, () => {
+            void refresh();
+          })
+          .on("postgres_changes", { event: "*", schema: "public", table: "lesson_calls" }, () => {
+            void refresh();
+          })
+          .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => {
+            void refresh();
+          })
+          .subscribe();
+
+        cleanupRealtime = () => {
+          void supabase.removeChannel(channel);
+        };
+      }
+    } catch {
+      // Realtime optional fallback
+    }
+
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void refresh();
       }
-    }, 3500);
-    return () => window.clearInterval(interval);
+    }, 5000);
+
+    return () => {
+      window.clearInterval(interval);
+      cleanupRealtime?.();
+    };
   }, [isAuthPage, refresh]);
 
   const logout = React.useCallback(async () => {

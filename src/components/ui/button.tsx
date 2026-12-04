@@ -21,25 +21,28 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      "inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:pointer-events-none disabled:opacity-50 select-none active:scale-[0.98]";
+      "inline-flex items-center justify-center font-semibold tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 disabled:pointer-events-none disabled:opacity-50 select-none active:scale-[0.97]";
 
     const variants = {
-      primary: "bg-primary-600 text-white hover:bg-primary-700 shadow-sm",
-      accent: "bg-accent-500 text-white hover:bg-accent-600 shadow-sm",
+      primary:
+        "bg-gradient-to-b from-primary-500 to-primary-600 text-white shadow-md shadow-primary-600/25 ring-1 ring-inset ring-white/20 hover:from-primary-400 hover:to-primary-600 hover:shadow-glow",
+      accent:
+        "bg-gradient-to-b from-accent-500 to-accent-600 text-white shadow-md shadow-accent-600/25 ring-1 ring-inset ring-white/20 hover:from-accent-400 hover:to-accent-600 hover:shadow-emerald-glow",
       outline:
-        "border border-slate-300 bg-transparent text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800",
+        "border border-slate-200/90 bg-white/80 text-slate-800 backdrop-blur-md hover:border-slate-300 hover:bg-white dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-slate-100 dark:hover:border-white/25 dark:hover:bg-white/[0.08]",
       ghost:
-        "bg-transparent text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-      danger: "bg-danger-500 text-white hover:bg-danger-600 shadow-sm",
+        "bg-transparent text-slate-700 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-white/[0.07]",
+      danger:
+        "bg-gradient-to-b from-danger-500 to-danger-600 text-white shadow-md shadow-danger-600/25 ring-1 ring-inset ring-white/20 hover:from-danger-400 hover:to-danger-600",
       subtle:
-        "bg-primary-50 text-primary-700 hover:bg-primary-100 dark:bg-primary-950 dark:text-primary-300",
+        "bg-primary-500/12 text-primary-700 ring-1 ring-inset ring-primary-500/20 hover:bg-primary-500/20 dark:bg-primary-500/15 dark:text-primary-300",
     };
 
     const sizes = {
-      sm: "h-9 px-3 text-xs rounded-xl min-w-[36px]",
-      md: "h-11 px-4 text-sm rounded-xl min-h-[44px]", // WCAG 2.2 AA 44px touch target
-      lg: "h-13 px-6 text-base rounded-2xl min-h-[48px]",
-      icon: "h-11 w-11 rounded-xl min-h-[44px] min-w-[44px]",
+      sm: "h-9 px-3.5 text-xs rounded-xl min-w-[36px]",
+      md: "h-11 px-4 text-sm rounded-[14px] min-h-[44px]",
+      lg: "h-12 px-6 text-sm rounded-2xl min-h-[48px]",
+      icon: "h-11 w-11 rounded-[14px] min-h-[44px] min-w-[44px]",
     };
 
     return (
@@ -51,7 +54,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {isLoading ? (
           <span className="flex items-center gap-2">
-            <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
               <circle
                 className="opacity-25"
                 cx="12"

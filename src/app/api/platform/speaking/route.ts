@@ -1,139 +1,219 @@
 import { NextResponse, type NextRequest } from "next/server";
-import crypto from "node:crypto";
 import { z } from "zod";
-import { getDb } from "@/lib/db/sqlite";
-import { getSessionUser, isStaff, logActivity } from "@/lib/auth/local-auth";
+import {
+  getDbClient,
+  getSessionPlatformUser,
+  isStaff,
+  isSuperAdmin,
+  logPlatformActivity,
+} from "@/lib/supabase/platform-db";
 
-const speakingActionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("join"), roomId: z.string().min(1), isMuted: z.boolean().optional() }),
-  z.object({ action: z.literal("leave"), roomId: z.string().min(1) }),
-  z.object({ action: z.literal("toggle_mute"), roomId: z.string().min(1), isMuted: z.boolean() }),
+const speakingSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("join"),
+    roomId: z.string().min(1),
+    isMuted: z.boolean().optional().default(true),
+  }),
+  z.object({
+    action: z.literal("leave"),
+    roomId: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal("toggle_mute"),
+    roomId: z.string().min(1),
+    isMuted: z.boolean(),
+  }),
   z.object({
     action: z.literal("create_room"),
-    title: z.string().min(3).max(120),
+    title: z.string().min(3).max(150),
     topic: z.string().min(3).max(300),
     level: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).default("B1"),
+  }),
+  z.object({
+    action: z.literal("delete_room"),
+    roomId: z.string().min(1),
   }),
   z.object({
     action: z.literal("report_spam"),
     roomId: z.string().min(1),
     targetUserId: z.string().min(1),
-    reason: z.string().min(2).max(200),
+    reason: z.string().min(3).max(400),
   }),
 ]);
 
 export async function POST(req: NextRequest) {
-  const user = getSessionUser();
+  const user = await getSessionPlatformUser();
   if (!user) return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
 
-  let body: unknown;
+  let raw: unknown;
   try {
-    body = await req.json();
+    raw = await req.json();
   } catch {
     return NextResponse.json({ error: "Geçersiz JSON." }, { status: 400 });
   }
 
-  const parsed = speakingActionSchema.safeParse(body);
+  const parsed = speakingSchema.safeParse(raw);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Doğrulama hatası", details: parsed.error.flatten() }, { status: 422 });
+    return NextResponse.json({ error: "Doğrulama hatası." }, { status: 422 });
   }
 
-  const db = getDb();
-  const now = new Date().toISOString();
-  const data = parsed.data;
+  const db = getDbClient();
+  const d = parsed.data;
 
-  if (data.action === "join") {
-    const room = db.prepare("SELECT id, title FROM speaking_rooms WHERE id = ?").get(data.roomId) as
-      | { id: string; title: string }
-      | undefined;
-    if (!room) return NextResponse.json({ error: "Oda bulunamadı." }, { status: 404 });
+  if (d.action === "join") {
+    // Remove user from any other room first
+    await db.from("speaking_room_members").delete().eq("user_id", user.id);
+    const { error } = await db.from("speaking_room_members").upsert(
+      {
+        room_id: d.roomId,
+        user_id: user.id,
+        is_muted: d.isMuted,
+        joined_at: new Date().toISOString(),
+      },
+      { onConflict: "room_id,user_id" }
+    );
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-    // Leave any previous speaking room first
-    db.prepare("DELETE FROM speaking_room_members WHERE user_id = ?").run(user.id);
-    db.prepare(
-      "INSERT INTO speaking_room_members (room_id, user_id, is_muted, joined_at) VALUES (?, ?, ?, ?)"
-    ).run(data.roomId, user.id, data.isMuted === false ? 0 : 1, now);
-
-    logActivity({
+    await logPlatformActivity({
       user,
-      eventType: "SPEAKING_JOIN",
-      details: `${room.title} sesli odasına katıldı`,
+      eventType: "SPEAKING_JOINED",
+      details: `Speaking Club odasına katıldı (${d.roomId})`,
     });
     return NextResponse.json({ ok: true });
   }
 
-  if (data.action === "leave") {
-    db.prepare("DELETE FROM speaking_room_members WHERE room_id = ? AND user_id = ?").run(
-      data.roomId,
-      user.id
-    );
-    logActivity({
+  if (d.action === "leave") {
+    await db
+      .from("speaking_room_members")
+      .delete()
+      .eq("room_id", d.roomId)
+      .eq("user_id", user.id);
+
+    await logPlatformActivity({
       user,
-      eventType: "SPEAKING_LEAVE",
-      details: `Sesli odadan ayrıldı (${data.roomId})`,
+      eventType: "SPEAKING_LEFT",
+      details: `Speaking Club odasından ayrıldı (${d.roomId})`,
     });
     return NextResponse.json({ ok: true });
   }
 
-  if (data.action === "toggle_mute") {
-    db.prepare("UPDATE speaking_room_members SET is_muted = ? WHERE room_id = ? AND user_id = ?").run(
-      data.isMuted ? 1 : 0,
-      data.roomId,
-      user.id
-    );
-    logActivity({
-      user,
-      eventType: data.isMuted ? "SPEAKING_MIC_MUTED" : "SPEAKING_MIC_UNMUTED",
-      details: data.isMuted ? "Mikrofonunu sessize aldı" : "Mikrofonunu açtı",
-    });
-    return NextResponse.json({ ok: true, isMuted: data.isMuted });
+  if (d.action === "toggle_mute") {
+    await db
+      .from("speaking_room_members")
+      .update({ is_muted: d.isMuted })
+      .eq("room_id", d.roomId)
+      .eq("user_id", user.id);
+    return NextResponse.json({ ok: true });
   }
 
-  if (data.action === "create_room") {
+  if (d.action === "create_room") {
     if (!isStaff(user)) {
-      return NextResponse.json({ error: "Oda açma yetkisi öğretmen ve yöneticilere aittir." }, { status: 403 });
+      return NextResponse.json(
+        { error: "Speaking Club odası yalnızca öğretmen ve yöneticiler tarafından açılabilir." },
+        { status: 403 }
+      );
     }
-    const id = `room-${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
-      "INSERT INTO speaking_rooms (id, title, topic, level, created_by, is_recording_active, status, created_at) VALUES (?, ?, ?, ?, ?, 0, 'open', ?)"
-    ).run(id, data.title.trim(), data.topic.trim(), data.level, user.id, now);
-    db.prepare(
-      "INSERT INTO speaking_room_members (room_id, user_id, is_muted, joined_at) VALUES (?, ?, 0, ?)"
-    ).run(id, user.id, now);
 
-    logActivity({
+    const { data: room, error } = await db
+      .from("speaking_rooms")
+      .insert({
+        title: d.title.trim(),
+        topic: d.topic.trim(),
+        level: d.level,
+        created_by: user.id,
+        status: "open",
+        is_recording_active: false,
+      })
+      .select("id")
+      .single();
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    await db.from("speaking_room_members").upsert({
+      room_id: room.id,
+      user_id: user.id,
+      is_muted: false,
+    });
+
+    await logPlatformActivity({
       user,
       eventType: "SPEAKING_ROOM_CREATED",
-      details: `Yeni Speaking Club odası açıldı: ${data.title}`,
+      details: `Yeni Speaking Club odası açıldı: ${d.title} (${d.level})`,
     });
-    return NextResponse.json({ ok: true, id }, { status: 201 });
+    return NextResponse.json({ ok: true, id: room.id }, { status: 201 });
   }
 
-  if (data.action === "report_spam") {
-    if (data.targetUserId === user.id) {
-      return NextResponse.json({ error: "Kendinizi raporlayamazsınız." }, { status: 400 });
+  if (d.action === "delete_room") {
+    const { data: room } = await db
+      .from("speaking_rooms")
+      .select("id, title, created_by")
+      .eq("id", d.roomId)
+      .maybeSingle();
+    if (!room) return NextResponse.json({ error: "Oda bulunamadı." }, { status: 404 });
+
+    if (!isSuperAdmin(user) && String(room.created_by) !== user.id) {
+      return NextResponse.json({ error: "Bu odayı kapatma yetkiniz yok." }, { status: 403 });
     }
 
-    const reportId = `spam-${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
-      "INSERT INTO speaking_spam_reports (id, room_id, reporter_id, target_user_id, reason, recording_started, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)"
-    ).run(reportId, data.roomId, user.id, data.targetUserId, data.reason, now);
+    await db.from("speaking_rooms").update({ status: "closed" }).eq("id", d.roomId);
+    await db.from("speaking_room_members").delete().eq("room_id", d.roomId);
 
-    // Spec requirement: Any student spam report immediately activates room recording & alerts teachers!
-    db.prepare("UPDATE speaking_rooms SET is_recording_active = 1 WHERE id = ?").run(data.roomId);
-
-    const targetRow = db.prepare("SELECT name FROM users WHERE id = ?").get(data.targetUserId) as
-      | { name: string }
-      | undefined;
-
-    logActivity({
+    await logPlatformActivity({
       user,
-      eventType: "SPAM_REPORTED_RECORDING_STARTED",
-      details: `Spam bildirimi (${targetRow?.name || data.targetUserId}): ${data.reason} — Ders kaydı otomatik başlatıldı`,
+      eventType: "SPEAKING_ROOM_CLOSED",
+      details: `Speaking Club odası kapatıldı: ${room.title}`,
     });
-
-    return NextResponse.json({ ok: true, recordingStarted: true, reportId }, { status: 201 });
+    return NextResponse.json({ ok: true });
   }
 
-  return NextResponse.json({ error: "Desteklenmeyen işlem." }, { status: 400 });
+  if (d.action === "report_spam") {
+    if (d.targetUserId === user.id) {
+      return NextResponse.json({ error: "Kendinizi bildiremezsiniz." }, { status: 400 });
+    }
+
+    await db.from("speaking_spam_reports").insert({
+      room_id: d.roomId,
+      reporter_id: user.id,
+      target_user_id: d.targetUserId,
+      reason: d.reason.trim(),
+      recording_started: true,
+    });
+
+    // Automatically trigger live room recording per specification!
+    await db
+      .from("speaking_rooms")
+      .update({ is_recording_active: true })
+      .eq("id", d.roomId);
+
+    // Notify teachers
+    const { data: teacherRoles } = await db
+      .from("user_roles")
+      .select("user_id")
+      .in("role", ["TEACHER", "SUPER_ADMIN"]);
+
+    const teacherIds = Array.from(
+      new Set((teacherRoles || []).map((r: { user_id: string }) => r.user_id))
+    );
+    if (teacherIds.length > 0) {
+      await db.from("notifications").insert(
+        teacherIds.map((tid) => ({
+          user_id: tid,
+          type: "system",
+          payload: {
+            title: "Speaking Club Spam Bildirimi — Kayıt Başlatıldı",
+            body: `Odada spam bildirildi (${d.reason}). Otomatik ses kaydı aktifleştirildi.`,
+          },
+        }))
+      );
+    }
+
+    await logPlatformActivity({
+      user,
+      eventType: "SPEAKING_SPAM_REPORTED",
+      details: `Spam bildirimi yapıldı ve oda kaydı başlatıldı: ${d.reason}`,
+    });
+    return NextResponse.json({ ok: true, recordingActive: true }, { status: 201 });
+  }
+
+  return NextResponse.json({ error: "Geçersiz işlem." }, { status: 400 });
 }

@@ -5,13 +5,17 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  Calendar,
   Check,
   Loader2,
+  Pencil,
+  Plus,
   RefreshCw,
   Save,
   Search,
   Shield,
   Sliders,
+  Trash2,
   Users,
 } from "lucide-react";
 import {
@@ -27,7 +31,12 @@ import {
   YAxis,
 } from "recharts";
 import { Badge, Button, Card, CardContent, Modal, useToast } from "@/components/ui";
-import { usePlatform, type PlatformRole } from "@/lib/platform/platform-context";
+import { EventCreateModal } from "@/components/events/event-create-modal";
+import {
+  usePlatform,
+  type EventDTO,
+  type PlatformRole,
+} from "@/lib/platform/platform-context";
 import { cn } from "@/lib/utils";
 
 interface AdminUserRow {
@@ -37,10 +46,11 @@ interface AdminUserRow {
   roles: PlatformRole[];
   avatarUrl: string | null;
   targetLevel: string;
+  currentLevel: string;
   streakDays: number;
+  xpPoints: number;
   status: string;
   isOnline: boolean;
-  activeSessions: number;
   lastSeenAt: string;
   createdAt: string;
 }
@@ -97,23 +107,25 @@ interface AdminPayload {
     onlineUsers: number;
     totalStudents: number;
     totalTeachers: number;
+    totalEvents: number;
     totalGameSessions: number;
     avgAccuracy: number;
     totalSpamReports: number;
     totalLogs: number;
   };
   users: AdminUserRow[];
+  events: EventDTO[];
   logs: AdminLogRow[];
   gameResults: AdminGameRow[];
   teacherPermissions: TeacherPermRow[];
   spamReports: SpamReportRow[];
 }
 
-const PIE_COLORS = ["#2563eb", "#7c3aed", "#dc2626"];
+const PIE_COLORS = ["#4F46E5", "#7C3AED", "#EF4444"];
 
 export default function AdminDashboardPage() {
   const { addToast } = useToast();
-  const { isSuperAdmin, loading: ctxLoading } = usePlatform();
+  const { isSuperAdmin, loading: ctxLoading, refresh: refreshPlatform } = usePlatform();
 
   const [payload, setPayload] = React.useState<AdminPayload | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -125,6 +137,11 @@ export default function AdminDashboardPage() {
   const [permDrafts, setPermDrafts] = React.useState<Record<string, TeacherPermRow>>({});
   const [savingTeacherId, setSavingTeacherId] = React.useState<string | null>(null);
   const [updatingRoleUserId, setUpdatingRoleUserId] = React.useState<string | null>(null);
+
+  // SuperAdmin Event CRUD controls
+  const [createEventOpen, setCreateEventOpen] = React.useState(false);
+  const [editingEvent, setEditingEvent] = React.useState<EventDTO | null>(null);
+  const [deletingEventId, setDeletingEventId] = React.useState<string | null>(null);
 
   const fetchAdmin = React.useCallback(async () => {
     try {
@@ -142,7 +159,7 @@ export default function AdminDashboardPage() {
       }
       setPermDrafts(nextDrafts);
     } catch {
-      setError("Sunucu bağlantısı kurulamadı.");
+      setError("Supabase sunucu bağlantısı kurulamadı.");
     } finally {
       setLoading(false);
     }
@@ -184,6 +201,7 @@ export default function AdminDashboardPage() {
       }
       addToast(`${target.name} rolleri güncellendi: ${nextRoles.join(", ")}`, "success");
       await fetchAdmin();
+      await refreshPlatform();
     } finally {
       setUpdatingRoleUserId(null);
     }
@@ -215,17 +233,51 @@ export default function AdminDashboardPage() {
         addToast(j.error || "Öğretmen sınırları kaydedilemedi.", "error");
         return;
       }
-      addToast(`${draft.teacherName} yetki sınırları veritabanına kaydedildi.`, "success");
+      addToast(`${draft.teacherName} yetki sınırları Supabase'e kaydedildi.`, "success");
       await fetchAdmin();
     } finally {
       setSavingTeacherId(null);
     }
   };
 
+  const handleDeleteEvent = async (evt: EventDTO) => {
+    setDeletingEventId(evt.id);
+    try {
+      const res = await fetch("/api/platform/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", eventId: evt.id }),
+      });
+      if (res.ok) {
+        addToast(`"${evt.title}" etkinliği silindi.`, "success");
+        await fetchAdmin();
+        await refreshPlatform();
+      } else {
+        const j = await res.json().catch(() => ({}));
+        addToast(j.error || "Silinemedi.", "error");
+      }
+    } finally {
+      setDeletingEventId(null);
+    }
+  };
+
+  const handleChangeEventStatus = async (eventId: string, status: string) => {
+    const res = await fetch("/api/platform/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update_status", eventId, status }),
+    });
+    if (res.ok) {
+      addToast("Etkinlik durumu güncellendi.", "success");
+      await fetchAdmin();
+      await refreshPlatform();
+    }
+  };
+
   if (ctxLoading || loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
+        <Loader2 className="h-7 w-7 animate-spin text-primary-500" />
       </div>
     );
   }
@@ -253,7 +305,7 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const { kpis, users, logs, gameResults, spamReports } = payload;
+  const { kpis, users, events, logs, gameResults, spamReports } = payload;
 
   const filteredUsers = users.filter((u) => {
     if (!userSearch.trim()) return true;
@@ -301,14 +353,13 @@ export default function AdminDashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Shield className="h-6 w-6 text-brand-600" />
+            <Shield className="h-6 w-6 text-primary-600" />
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               SuperAdmin Kontrol Merkezi
             </h1>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Kesintisiz canlı kullanıcı izleme, oyun/konuşma metrikleri, öğretmen yetki sınırları ve
-            tüm veritabanı logları.
+            Supabase gerçek zamanlı analitik, tam etkinlik yönetimi (düzenle/değiştir/sil), rol ve öğretmen sınırları.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void fetchAdmin()} className="gap-1.5">
@@ -323,7 +374,7 @@ export default function AdminDashboardPage() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
               <span>Toplam / Çevrimiçi</span>
-              <Users className="h-4 w-4 text-brand-500" />
+              <Users className="h-4 w-4 text-primary-500" />
             </div>
             <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
               {kpis.totalUsers}{" "}
@@ -348,26 +399,124 @@ export default function AdminDashboardPage() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>Spam & Kayıt Uyarısı</span>
-              <AlertTriangle className="h-4 w-4 text-rose-500" />
+              <span>Toplam Etkinlik</span>
+              <Calendar className="h-4 w-4 text-amber-500" />
             </div>
             <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
-              {kpis.totalSpamReports}
+              {kpis.totalEvents}
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>Kayıtlı Hareket Logu</span>
+              <span>Hareket & Spam Logu</span>
               <Activity className="h-4 w-4 text-emerald-500" />
             </div>
             <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
-              {kpis.totalLogs}
+              {kpis.totalLogs}{" "}
+              <span className="text-sm font-semibold text-rose-500">
+                ({kpis.totalSpamReports} spam)
+              </span>
             </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* SuperAdmin Centralized Event Management Table (Create / Edit / Status / Delete) */}
+      <Card>
+        <CardContent className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
+                <Calendar className="h-5 w-5 text-primary-600" />
+                Tüm Etkinlikleri Yönet (Düzenle, Değiştir, Sil)
+              </h2>
+              <p className="text-xs text-slate-500">
+                SuperAdmin olarak öğretmenlerin veya yöneticilerin oluşturduğu tüm etkinlikleri değiştirebilir ve silebilirsiniz.
+              </p>
+            </div>
+            <Button size="sm" onClick={() => setCreateEventOpen(true)} className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              Yeni Etkinlik
+            </Button>
+          </div>
+
+          {events.length === 0 ? (
+            <p className="mt-4 rounded-xl bg-slate-50 p-6 text-center text-xs text-slate-400 dark:bg-slate-800/40">
+              Henüz oluşturulmuş etkinlik yok.
+            </p>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 uppercase text-slate-500 dark:border-slate-800">
+                    <th className="py-2.5 pr-3">Etkinlik</th>
+                    <th className="px-3 py-2.5">Eğitmen</th>
+                    <th className="px-3 py-2.5">Tarih</th>
+                    <th className="px-3 py-2.5">Durum</th>
+                    <th className="pl-3 py-2.5 text-right">İşlemler</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {events.map((evt) => (
+                    <tr key={evt.id}>
+                      <td className="py-3 pr-3">
+                        <p className="font-bold text-slate-900 dark:text-white">{evt.title}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {evt.topic} · {evt.delivery} · Kapsam: {evt.audienceScope}
+                        </p>
+                      </td>
+                      <td className="px-3 py-3 font-medium text-slate-700 dark:text-slate-300">
+                        {evt.creatorName}
+                      </td>
+                      <td className="px-3 py-3 text-slate-500">
+                        {new Date(evt.startsAt).toLocaleString("tr-TR")}
+                      </td>
+                      <td className="px-3 py-3">
+                        <select
+                          value={evt.status}
+                          onChange={(e) => void handleChangeEventStatus(evt.id, e.target.value)}
+                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <option value="scheduled">Planlandı</option>
+                          <option value="live">CANLI</option>
+                          <option value="ended">Tamamlandı</option>
+                          <option value="cancelled">İptal</option>
+                          <option value="draft">Taslak</option>
+                        </select>
+                      </td>
+                      <td className="pl-3 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEditingEvent(evt)}
+                            className="h-8 gap-1 px-2.5 text-xs"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Düzenle
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            isLoading={deletingEventId === evt.id}
+                            onClick={() => void handleDeleteEvent(evt)}
+                            className="h-8 gap-1 px-2.5 text-xs"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Sil
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Charts */}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -388,7 +537,7 @@ export default function AdminDashboardPage() {
                     <XAxis dataKey="topic" tick={{ fontSize: 11 }} />
                     <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
                     <Tooltip />
-                    <Bar dataKey="accuracy" name="Doğruluk %" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="accuracy" name="Doğruluk %" fill="#4F46E5" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -446,8 +595,7 @@ export default function AdminDashboardPage() {
                 Tüm Kullanıcılar, Canlı Durum & Rol Yönetimi
               </h2>
               <p className="text-xs text-slate-500">
-                Çift rol (ör. TEACHER + SUPER_ADMIN) atayabilir veya her kullanıcının canlı hareket
-                loglarını inceleyebilirsiniz.
+                Çift rol (ör. TEACHER + SUPER_ADMIN) atayabilir veya her kullanıcının hareket loglarını inceleyebilirsiniz.
               </p>
             </div>
             <div className="relative w-full sm:w-64">
@@ -467,10 +615,10 @@ export default function AdminDashboardPage() {
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
                   <th className="py-2.5 pr-3">Kullanıcı</th>
-                  <th className="py-2.5 px-3">Durum</th>
-                  <th className="py-2.5 px-3">Roller (Çoklu Seçim)</th>
-                  <th className="py-2.5 px-3">Seviye</th>
-                  <th className="py-2.5 pl-3 text-right">Hareket Logu</th>
+                  <th className="px-3 py-2.5">Durum</th>
+                  <th className="px-3 py-2.5">Roller (Çoklu Seçim)</th>
+                  <th className="px-3 py-2.5">CEFR / XP</th>
+                  <th className="pl-3 py-2.5 text-right">Hareket Logu</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -480,7 +628,7 @@ export default function AdminDashboardPage() {
                       <p className="font-semibold text-slate-900 dark:text-white">{u.name}</p>
                       <p className="text-xs text-slate-500">{u.email}</p>
                     </td>
-                    <td className="py-3 px-3">
+                    <td className="px-3 py-3">
                       <span
                         className={cn(
                           "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
@@ -498,7 +646,7 @@ export default function AdminDashboardPage() {
                         {u.isOnline ? "Çevrimiçi" : "Çevrimdışı"}
                       </span>
                     </td>
-                    <td className="py-3 px-3">
+                    <td className="px-3 py-3">
                       <div className="flex flex-wrap gap-1.5">
                         {(["STUDENT", "TEACHER", "SUPER_ADMIN"] as PlatformRole[]).map((role) => {
                           const active = u.roles.includes(role);
@@ -511,7 +659,7 @@ export default function AdminDashboardPage() {
                               className={cn(
                                 "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition",
                                 active
-                                  ? "border-brand-500 bg-brand-600 text-white"
+                                  ? "border-primary-500 bg-primary-600 text-white"
                                   : "border-slate-200 bg-white text-slate-500 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900"
                               )}
                             >
@@ -522,15 +670,13 @@ export default function AdminDashboardPage() {
                         })}
                       </div>
                     </td>
-                    <td className="py-3 px-3">
-                      <Badge variant="outline">{u.targetLevel}</Badge>
+                    <td className="px-3 py-3">
+                      <Badge variant="outline">
+                        {u.currentLevel} → {u.targetLevel} · {u.xpPoints} XP
+                      </Badge>
                     </td>
-                    <td className="py-3 pl-3 text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setInspectUser(u)}
-                      >
+                    <td className="pl-3 py-3 text-right">
+                      <Button size="sm" variant="outline" onClick={() => setInspectUser(u)}>
                         Logları Gör
                       </Button>
                     </td>
@@ -546,14 +692,13 @@ export default function AdminDashboardPage() {
       <Card>
         <CardContent className="p-5">
           <div className="flex items-center gap-2">
-            <Sliders className="h-5 w-5 text-brand-600" />
+            <Sliders className="h-5 w-5 text-primary-600" />
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               Öğretmen Metrik & Yetki Sınırları
             </h2>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Her öğretmenin kendi sınıflarında görebileceği metrik aralığını, hata detaylarını, PDF ve
-            ders çağrısı yetkilerini buradan canlı olarak sınırlandırın.
+            Her öğretmenin kendi sınıflarında görebileceği metrik aralığını, hata detaylarını, PDF ve ders çağrısı yetkilerini buradan sınırlandırın.
           </p>
 
           <div className="mt-4 space-y-4">
@@ -598,10 +743,13 @@ export default function AdminDashboardPage() {
                         onChange={(e) =>
                           setPermDrafts((prev) => ({
                             ...prev,
-                            [tp.teacherId]: { ...prev[tp.teacherId], [item.key]: e.target.checked },
+                            [tp.teacherId]: {
+                              ...prev[tp.teacherId],
+                              [item.key]: e.target.checked,
+                            },
                           }))
                         }
-                        className="h-4 w-4 accent-brand-600"
+                        className="h-4 w-4 accent-primary-600"
                       />
                     </label>
                   ))}
@@ -615,7 +763,7 @@ export default function AdminDashboardPage() {
                     <input
                       type="number"
                       min={1}
-                      max={1000}
+                      max={2000}
                       value={tp.maxStudentsVisible}
                       onChange={(e) =>
                         setPermDrafts((prev) => ({
@@ -690,7 +838,7 @@ export default function AdminDashboardPage() {
           <CardContent className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-                <Activity className="h-4 w-4 text-brand-500" />
+                <Activity className="h-4 w-4 text-primary-500" />
                 Canlı Sistem Hareket Logları
               </h2>
               <input
@@ -732,7 +880,7 @@ export default function AdminDashboardPage() {
         isOpen={Boolean(inspectUser)}
         onClose={() => setInspectUser(null)}
         title={inspectUser ? `${inspectUser.name} — Hareket Geçmişi` : ""}
-        description={inspectUser ? `${inspectUser.email} • Son 200 kayıt içi` : undefined}
+        description={inspectUser ? `${inspectUser.email}` : undefined}
       >
         <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
           {inspectedLogs.length === 0 ? (
@@ -757,6 +905,19 @@ export default function AdminDashboardPage() {
           )}
         </div>
       </Modal>
+
+      <EventCreateModal
+        open={createEventOpen}
+        onClose={() => setCreateEventOpen(false)}
+        onSaved={() => void fetchAdmin()}
+      />
+
+      <EventCreateModal
+        open={Boolean(editingEvent)}
+        editEvent={editingEvent}
+        onClose={() => setEditingEvent(null)}
+        onSaved={() => void fetchAdmin()}
+      />
     </div>
   );
 }

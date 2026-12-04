@@ -1,15 +1,56 @@
 import { NextResponse, type NextRequest } from "next/server";
-import crypto from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { getDb, makeDirectTargetKey } from "@/lib/db/sqlite";
-import { getSessionUser, isStaff, isSuperAdmin, logActivity } from "@/lib/auth/local-auth";
+import {
+  getDbClient,
+  getSessionPlatformUser,
+  isStaff,
+  isSuperAdmin,
+  logPlatformActivity,
+  makeDirectTargetKey,
+  type AuthenticatedPlatformUser,
+} from "@/lib/supabase/platform-db";
 
-/**
- * GET /api/platform/chat?scope=DIRECT|CLASS|GROUP&targetId=...
- * Fetches real persisted messages for the active WhatsApp-style conversation.
- */
+async function canAccessConversation(
+  db: SupabaseClient,
+  user: AuthenticatedPlatformUser,
+  scope: "DIRECT" | "CLASS" | "GROUP",
+  targetId: string
+): Promise<boolean> {
+  if (isSuperAdmin(user)) return true;
+
+  if (scope === "CLASS") {
+    const [{ data: isStudent }, { data: isTeacher }, { data: cls }] = await Promise.all([
+      db.from("class_students").select("student_id").eq("class_id", targetId).eq("student_id", user.id).maybeSingle(),
+      db.from("class_teachers").select("teacher_id").eq("class_id", targetId).eq("teacher_id", user.id).maybeSingle(),
+      db.from("classes").select("created_by").eq("id", targetId).maybeSingle(),
+    ]);
+    return Boolean(isStudent || isTeacher || (cls && String(cls.created_by) === user.id));
+  }
+
+  if (scope === "GROUP") {
+    const [{ data: isMember }, { data: grp }] = await Promise.all([
+      db.from("custom_group_members").select("user_id").eq("group_id", targetId).eq("user_id", user.id).maybeSingle(),
+      db.from("custom_groups").select("created_by").eq("id", targetId).maybeSingle(),
+    ]);
+    return Boolean(isMember || (grp && String(grp.created_by) === user.id));
+  }
+
+  // DIRECT: verify target user exists, and students can ONLY message Teachers/SuperAdmin
+  const { data: targetRoles } = await db
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", targetId);
+  if (!targetRoles || targetRoles.length === 0) return false;
+
+  if (isStaff(user)) return true;
+  return targetRoles.some(
+    (r: { role: string }) => r.role === "TEACHER" || r.role === "SUPER_ADMIN"
+  );
+}
+
 export async function GET(req: NextRequest) {
-  const user = getSessionUser();
+  const user = await getSessionPlatformUser();
   if (!user) return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
@@ -20,45 +61,74 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Geçersiz konuşma parametreleri." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = getDbClient();
+  const allowed = await canAccessConversation(
+    db,
+    user,
+    scope as "DIRECT" | "CLASS" | "GROUP",
+    targetId
+  );
+  if (!allowed) {
+    return NextResponse.json({ error: "Bu sohbete erişim yetkiniz bulunmuyor." }, { status: 403 });
+  }
   const dbTarget = scope === "DIRECT" ? makeDirectTargetKey(user.id, targetId) : targetId;
 
-  const rows = db
-    .prepare(
-      `
-      SELECT m.*, u.name AS sender_name, u.avatar_url AS sender_avatar
-      FROM chat_messages m
-      JOIN users u ON u.id = m.sender_id
-      WHERE m.scope = ? AND m.target_id = ?
-      ORDER BY m.created_at ASC
-      LIMIT 150
-    `
-    )
-    .all(scope, dbTarget) as Array<Record<string, unknown>>;
+  const { data: rows, error } = await db
+    .from("chat_messages")
+    .select("*")
+    .eq("scope", scope)
+    .eq("target_id", dbTarget)
+    .order("created_at", { ascending: true })
+    .limit(150);
 
-  const messages = rows.map((r) => ({
-    id: String(r.id),
-    scope: String(r.scope),
-    senderId: String(r.sender_id),
-    senderName: String(r.sender_name),
-    senderAvatar: r.sender_avatar ? String(r.sender_avatar) : null,
-    body: r.body ? String(r.body) : null,
-    pdf: r.pdf_url
-      ? {
-          url: String(r.pdf_url),
-          name: String(r.pdf_name || "document.pdf"),
-          size: String(r.pdf_size || ""),
-        }
-      : null,
-    lessonCall: r.lesson_call_id
-      ? {
-          callId: String(r.lesson_call_id),
-          eventId: String(r.lesson_call_event_id),
-          eventTitle: String(r.lesson_call_event_title),
-        }
-      : null,
-    createdAt: String(r.created_at),
-  }));
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  const senderIds = Array.from(
+    new Set((rows || []).map((r: { sender_id: string }) => String(r.sender_id)))
+  );
+  const senderMap = new Map<string, { name: string; avatar: string | null }>();
+
+  if (senderIds.length > 0) {
+    const { data: senderRows } = await db
+      .from("users")
+      .select("id, display_name, avatar_url")
+      .in("id", senderIds);
+    for (const s of senderRows || []) {
+      senderMap.set(String(s.id), {
+        name: String(s.display_name || "Kullanıcı"),
+        avatar: s.avatar_url ? String(s.avatar_url) : null,
+      });
+    }
+  }
+
+  const messages = (rows || []).map((r: Record<string, unknown>) => {
+    const senderInfo = senderMap.get(String(r.sender_id));
+    return {
+      id: String(r.id),
+      scope: String(r.scope),
+      senderId: String(r.sender_id),
+      senderName: senderInfo?.name || "Kullanıcı",
+      senderAvatar: senderInfo?.avatar || null,
+      body: r.body ? String(r.body) : null,
+      pdf: r.pdf_url
+        ? {
+            url: String(r.pdf_url),
+            name: String(r.pdf_name || "document.pdf"),
+            size: String(r.pdf_size || ""),
+          }
+        : null,
+      lessonCall: r.lesson_call_id
+        ? {
+            callId: String(r.lesson_call_id),
+            eventId: String(r.lesson_call_event_id),
+            eventTitle: String(r.lesson_call_event_title),
+          }
+        : null,
+      createdAt: String(r.created_at),
+    };
+  });
 
   return NextResponse.json({ messages });
 }
@@ -93,38 +163,62 @@ const chatActionSchema = z.discriminatedUnion("action", [
 ]);
 
 export async function POST(req: NextRequest) {
-  const user = getSessionUser();
+  const user = await getSessionPlatformUser();
   if (!user) return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
 
-  let body: unknown;
+  let raw: unknown;
   try {
-    body = await req.json();
+    raw = await req.json();
   } catch {
     return NextResponse.json({ error: "Geçersiz JSON." }, { status: 400 });
   }
 
-  const parsed = chatActionSchema.safeParse(body);
+  const parsed = chatActionSchema.safeParse(raw);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Doğrulama hatası", details: parsed.error.flatten() }, { status: 422 });
+    return NextResponse.json({ error: "Doğrulama hatası." }, { status: 422 });
   }
 
-  const db = getDb();
-  const now = new Date().toISOString();
+  const db = getDbClient();
   const d = parsed.data;
+  const now = new Date().toISOString();
 
   if (d.action === "send_text") {
-    const id = `msg-${crypto.randomUUID().slice(0, 10)}`;
+    const allowed = await canAccessConversation(db, user, d.scope, d.targetId);
+    if (!allowed) {
+      return NextResponse.json({ error: "Bu sohbete mesaj gönderme yetkiniz yok." }, { status: 403 });
+    }
     const dbTarget = d.scope === "DIRECT" ? makeDirectTargetKey(user.id, d.targetId) : d.targetId;
-    db.prepare(
-      "INSERT INTO chat_messages (id, scope, target_id, sender_id, receiver_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).run(id, d.scope, dbTarget, user.id, d.scope === "DIRECT" ? d.targetId : null, d.body.trim(), now);
+    const { data: msg, error } = await db
+      .from("chat_messages")
+      .insert({
+        scope: d.scope,
+        target_id: dbTarget,
+        sender_id: user.id,
+        receiver_id: d.scope === "DIRECT" ? d.targetId : null,
+        body: d.body.trim(),
+      })
+      .select("id")
+      .single();
 
-    logActivity({
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    if (d.scope === "DIRECT") {
+      await db.from("notifications").insert({
+        user_id: d.targetId,
+        type: "new_message",
+        payload: {
+          title: `${user.name} size mesaj gönderdi`,
+          body: d.body.trim().slice(0, 100),
+        },
+      });
+    }
+
+    await logPlatformActivity({
       user,
       eventType: "MESSAGE_SENT",
       details: `${d.scope} sohbetine mesaj gönderildi`,
     });
-    return NextResponse.json({ ok: true, id }, { status: 201 });
+    return NextResponse.json({ ok: true, id: msg.id }, { status: 201 });
   }
 
   if (d.action === "send_pdf") {
@@ -134,10 +228,16 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
+    if (!(await canAccessConversation(db, user, d.scope, d.targetId))) {
+      return NextResponse.json({ error: "Bu sohbete erişim yetkiniz yok." }, { status: 403 });
+    }
+
     if (!isSuperAdmin(user)) {
-      const perm = db
-        .prepare("SELECT can_send_pdf FROM teacher_permissions WHERE teacher_id = ?")
-        .get(user.id) as { can_send_pdf?: number } | undefined;
+      const { data: perm } = await db
+        .from("teacher_permissions")
+        .select("can_send_pdf")
+        .eq("teacher_id", user.id)
+        .maybeSingle();
       if (perm && !perm.can_send_pdf) {
         return NextResponse.json(
           { error: "SuperAdmin tarafından sohbet PDF gönderme yetkiniz kısıtlanmıştır." },
@@ -146,29 +246,30 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const id = `msg-${crypto.randomUUID().slice(0, 10)}`;
     const dbTarget = d.scope === "DIRECT" ? makeDirectTargetKey(user.id, d.targetId) : d.targetId;
-    db.prepare(
-      "INSERT INTO chat_messages (id, scope, target_id, sender_id, receiver_id, body, pdf_url, pdf_name, pdf_size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(
-      id,
-      d.scope,
-      dbTarget,
-      user.id,
-      d.scope === "DIRECT" ? d.targetId : null,
-      d.caption?.trim() || "PDF materyali paylaşıldı",
-      d.pdfUrl,
-      d.pdfName,
-      d.pdfSize || "",
-      now
-    );
+    const { data: msg, error } = await db
+      .from("chat_messages")
+      .insert({
+        scope: d.scope,
+        target_id: dbTarget,
+        sender_id: user.id,
+        receiver_id: d.scope === "DIRECT" ? d.targetId : null,
+        body: d.caption?.trim() || "PDF materyali paylaşıldı",
+        pdf_url: d.pdfUrl,
+        pdf_name: d.pdfName,
+        pdf_size: d.pdfSize || "",
+      })
+      .select("id")
+      .single();
 
-    logActivity({
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    await logPlatformActivity({
       user,
       eventType: "CHAT_PDF_SENT",
       details: `${d.scope} sohbetine PDF gönderildi: ${d.pdfName}`,
     });
-    return NextResponse.json({ ok: true, id }, { status: 201 });
+    return NextResponse.json({ ok: true, id: msg.id }, { status: 201 });
   }
 
   if (d.action === "start_call") {
@@ -178,10 +279,16 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
+    if (!(await canAccessConversation(db, user, d.scope, d.targetId))) {
+      return NextResponse.json({ error: "Bu sohbette ders çağrısı başlatma yetkiniz yok." }, { status: 403 });
+    }
+
     if (!isSuperAdmin(user)) {
-      const perm = db
-        .prepare("SELECT can_start_lesson_call FROM teacher_permissions WHERE teacher_id = ?")
-        .get(user.id) as { can_start_lesson_call?: number } | undefined;
+      const { data: perm } = await db
+        .from("teacher_permissions")
+        .select("can_start_lesson_call")
+        .eq("teacher_id", user.id)
+        .maybeSingle();
       if (perm && !perm.can_start_lesson_call) {
         return NextResponse.json(
           { error: "SuperAdmin tarafından ders çağrısı başlatma yetkiniz kısıtlanmıştır." },
@@ -190,92 +297,114 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const evt = db.prepare("SELECT id, title FROM events WHERE id = ?").get(d.eventId) as
-      | { id: string; title: string }
-      | undefined;
+    const { data: evt } = await db
+      .from("events")
+      .select("id, title")
+      .eq("id", d.eventId)
+      .maybeSingle();
     if (!evt) return NextResponse.json({ error: "Seçilen etkinlik bulunamadı." }, { status: 404 });
 
     let recipients: string[] = [];
     if (d.scope === "DIRECT") {
       recipients = [d.targetId];
     } else if (d.scope === "CLASS") {
-      const rows = db
-        .prepare("SELECT student_id FROM class_students WHERE class_id = ?")
-        .all(d.targetId) as Array<{ student_id: string }>;
-      recipients = rows.map((r) => r.student_id);
+      const { data: rows } = await db
+        .from("class_students")
+        .select("student_id")
+        .eq("class_id", d.targetId);
+      recipients = (rows || []).map((r: { student_id: string }) => String(r.student_id));
     } else if (d.scope === "GROUP") {
-      const rows = db
-        .prepare("SELECT user_id FROM custom_group_members WHERE group_id = ?")
-        .all(d.targetId) as Array<{ user_id: string }>;
-      recipients = rows.map((r) => r.user_id);
+      const { data: rows } = await db
+        .from("custom_group_members")
+        .select("user_id")
+        .eq("group_id", d.targetId);
+      recipients = (rows || []).map((r: { user_id: string }) => String(r.user_id));
     }
-
     recipients = Array.from(new Set(recipients)).filter((id) => id !== user.id);
 
-    const callId = `call-${crypto.randomUUID().slice(0, 10)}`;
     const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    const { data: createdCall, error: callErr } = await db
+      .from("lesson_calls")
+      .insert({
+        event_id: evt.id,
+        event_title: evt.title,
+        caller_id: user.id,
+        scope: d.scope,
+        target_id: d.targetId,
+        status: "ringing",
+        expires_at: expiresAt,
+      })
+      .select("id")
+      .single();
 
-    db.prepare(
-      "INSERT INTO lesson_calls (id, event_id, event_title, caller_id, scope, target_id, status, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 'ringing', ?, ?)"
-    ).run(callId, evt.id, evt.title, user.id, d.scope, d.targetId, expiresAt, now);
+    if (callErr) return NextResponse.json({ error: callErr.message }, { status: 400 });
 
-    const insertReceipt = db.prepare(
-      "INSERT OR REPLACE INTO lesson_call_receipts (call_id, user_id, status, updated_at) VALUES (?, ?, 'ringing', ?)"
-    );
-    for (const rId of recipients) {
-      insertReceipt.run(callId, rId, now);
+    if (recipients.length > 0) {
+      await db.from("lesson_call_receipts").upsert(
+        recipients.map((uid) => ({
+          call_id: createdCall.id,
+          user_id: uid,
+          status: "ringing",
+          updated_at: now,
+        })),
+        { onConflict: "call_id,user_id" }
+      );
     }
 
-    // Also drop a clickable Lesson Call card into the chat thread
-    const msgId = `msg-${crypto.randomUUID().slice(0, 10)}`;
     const dbTarget = d.scope === "DIRECT" ? makeDirectTargetKey(user.id, d.targetId) : d.targetId;
-    db.prepare(
-      "INSERT INTO chat_messages (id, scope, target_id, sender_id, receiver_id, body, lesson_call_id, lesson_call_event_id, lesson_call_event_title, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(
-      msgId,
-      d.scope,
-      dbTarget,
-      user.id,
-      d.scope === "DIRECT" ? d.targetId : null,
-      `${evt.title} etkinliği için ders çağrısı başlatıldı!`,
-      callId,
-      evt.id,
-      evt.title,
-      now
-    );
-
-    logActivity({
-      user,
-      eventType: "LESSON_CALL_STARTED",
-      details: `${evt.title} için ${d.scope} ders çağrısı başlatıldı (${recipients.length} öğrenci çalıyor)`,
+    await db.from("chat_messages").insert({
+      scope: d.scope,
+      target_id: dbTarget,
+      sender_id: user.id,
+      receiver_id: d.scope === "DIRECT" ? d.targetId : null,
+      body: `${evt.title} etkinliği için canlı ders çağrısı başlatıldı!`,
+      lesson_call_id: createdCall.id,
+      lesson_call_event_id: evt.id,
+      lesson_call_event_title: evt.title,
     });
 
-    return NextResponse.json({ ok: true, callId, recipientCount: recipients.length }, { status: 201 });
+    await logPlatformActivity({
+      user,
+      eventType: "LESSON_CALL_STARTED",
+      details: `${evt.title} için ${d.scope} ders çağrısı başlatıldı (${recipients.length} alıcı)`,
+    });
+    return NextResponse.json(
+      { ok: true, callId: createdCall.id, recipientCount: recipients.length },
+      { status: 201 }
+    );
   }
 
   if (d.action === "respond_call") {
-    db.prepare(
-      "UPDATE lesson_call_receipts SET status = ?, updated_at = ? WHERE call_id = ? AND user_id = ?"
-    ).run(d.status, now, d.callId, user.id);
+    await db
+      .from("lesson_call_receipts")
+      .update({ status: d.status, updated_at: now })
+      .eq("call_id", d.callId)
+      .eq("user_id", user.id);
 
     if (d.status === "answered") {
-      const callRow = db.prepare("SELECT event_id, event_title FROM lesson_calls WHERE id = ?").get(d.callId) as
-        | { event_id: string; event_title: string }
-        | undefined;
-      if (callRow) {
-        db.prepare("INSERT OR IGNORE INTO event_attendances (event_id, user_id, joined_at) VALUES (?, ?, ?)").run(
-          callRow.event_id,
-          user.id,
-          now
+      const { data: callRow } = await db
+        .from("lesson_calls")
+        .select("event_id, event_title")
+        .eq("id", d.callId)
+        .maybeSingle();
+
+      if (callRow?.event_id) {
+        await db.from("event_attendances").upsert(
+          {
+            event_id: callRow.event_id,
+            user_id: user.id,
+            joined_at: now,
+          },
+          { onConflict: "event_id,user_id" }
         );
       }
-      logActivity({
+      await logPlatformActivity({
         user,
         eventType: "LESSON_CALL_ANSWERED",
-        details: `Ders çağrısını yanıtlayarak etkinliğe katıldı (${callRow?.event_title || d.callId})`,
+        details: `Ders çağrısına katılarak etkinliğe girdi (${callRow?.event_title || d.callId})`,
       });
     } else {
-      logActivity({
+      await logPlatformActivity({
         user,
         eventType: "LESSON_CALL_DECLINED",
         details: `Ders çağrısı durumu: ${d.status}`,

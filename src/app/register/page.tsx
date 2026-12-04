@@ -2,54 +2,51 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, CheckCircle2, ShieldCheck, Sparkles } from "lucide-react";
 import { Button, Card, Input } from "@/components/ui";
+
+const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 
 export default function RegisterPage() {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [confirm, setConfirm] = React.useState("");
+  const [targetLevel, setTargetLevel] = React.useState<(typeof LEVELS)[number]>("B2");
+  const [threeMonthGoal, setThreeMonthGoal] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
+  const [confirmNotice, setConfirmNotice] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
-
-  const strength =
-    (password.length >= 8 ? 1 : 0) +
-    (/[A-Z]/.test(password) ? 1 : 0) +
-    (/[a-z]/.test(password) ? 1 : 0) +
-    (/\d/.test(password) ? 1 : 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password !== confirm) {
-      setError("Şifreler birbiriyle eşleşmiyor.");
-      return;
-    }
-
     setLoading(true);
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          display_name: name.trim(),
+          name: name.trim(),
           email: email.trim(),
           password,
+          targetLevel,
+          threeMonthGoal: threeMonthGoal.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const detailErr =
-          data.details && typeof data.details === "object"
-            ? Object.values(data.details).flat()[0]
-            : null;
-        setError(String(detailErr || data.error || "Kayıt oluşturulamadı."));
+        setError(data.error || "Kayıt işlemi başarısız oldu.");
         return;
       }
+
+      if (data.requiresEmailConfirmation) {
+        setConfirmNotice(true);
+        return;
+      }
+
       window.location.href = "/";
     } catch {
-      setError("Sunucuya bağlanılamadı.");
+      setError("Sunucuya bağlanılamadı. Lütfen tekrar deneyin.");
     } finally {
       setLoading(false);
     }
@@ -57,95 +54,117 @@ export default function RegisterPage() {
 
   return (
     <div className="w-full max-w-md space-y-5">
-      <div className="text-center space-y-2">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 to-emerald-500 text-xl font-black text-white shadow-lg">
+      <div className="space-y-2 text-center">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 via-brand-500 to-violet-500 text-2xl font-black text-white shadow-glow ring-1 ring-white/25">
           LR
         </div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-          LangRoom&apos;a Katıl
+        <span className="inline-flex items-center gap-1 rounded-full border border-primary-500/30 bg-primary-500/10 px-3 py-0.5 text-[11px] font-bold text-primary-600 dark:text-primary-300">
+          <Sparkles className="h-3 w-3" /> Yeni Üyelik
+        </span>
+        <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+          LangRoom Hesabı Oluştur
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Kişisel öğrenme hesabını oluştur ve canlı sınıflara başla
+          İlk oluşturulan kurumsal hesap otomatik olarak <strong className="text-primary-500 dark:text-primary-300">SUPER_ADMIN</strong> yetkisi alır.
         </p>
       </div>
 
-      <Card className="p-6 shadow-xl border-slate-200/80 dark:border-slate-800">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            label="Ad Soyad"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Fatih Yılmaz"
-            required
-          />
-          <Input
-            label="E-posta Adresi"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="ad.soyad@ornek.com"
-            autoComplete="email"
-            required
-          />
-          <div className="space-y-1.5">
+      <Card className="p-6 shadow-2xl">
+        {confirmNotice ? (
+          <div className="space-y-4 py-4 text-center">
+            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Kaydınız Oluşturuldu!
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              <strong>{email}</strong> adresine gönderilen doğrulama bağlantısına tıkladıktan sonra
+              giriş yapabilirsiniz.
+            </p>
+            <Link href="/login">
+              <Button className="w-full">Giriş Ekranına Dön</Button>
+            </Link>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             <Input
-              label="Şifre"
+              label="Ad Soyad"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Adınız Soyadınız"
+              required
+            />
+            <Input
+              label="E-posta Adresi"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="ad.soyad@ornek.com"
+              autoComplete="email"
+              required
+            />
+            <Input
+              label="Güçlü Şifre (En az 8 karakter, büyük/küçük harf ve rakam)"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="En az 8 karakter, büyük/küçük harf ve rakam"
+              placeholder="En az 8 karakter"
               autoComplete="new-password"
               required
             />
-            <div className="grid grid-cols-4 gap-1">
-              {[1, 2, 3, 4].map((lvl) => (
-                <div
-                  key={lvl}
-                  className={`h-1 rounded-full transition-colors ${
-                    lvl <= strength
-                      ? strength >= 4
-                        ? "bg-emerald-500"
-                        : strength >= 2
-                          ? "bg-amber-500"
-                          : "bg-rose-500"
-                      : "bg-slate-200 dark:bg-slate-800"
-                  }`}
-                />
-              ))}
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Hedef İngilizce Seviyeniz (CEFR)
+              </label>
+              <select
+                value={targetLevel}
+                onChange={(e) => setTargetLevel(e.target.value as (typeof LEVELS)[number])}
+                className="h-11 w-full rounded-[14px] border border-slate-200/90 bg-white/85 px-3 text-sm text-slate-900 dark:border-white/[0.1] dark:bg-obsidian-850/90 dark:text-white"
+              >
+                {LEVELS.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
             </div>
-          </div>
-          <Input
-            label="Şifre Tekrar"
-            type="password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder="••••••••"
-            autoComplete="new-password"
-            required
-          />
 
-          {error ? (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">
-              {error}
-            </div>
-          ) : null}
+            <Input
+              label="İlk 3 Aylık Hedefiniz (Opsiyonel)"
+              value={threeMonthGoal}
+              onChange={(e) => setThreeMonthGoal(e.target.value)}
+              placeholder="Örn: IELTS Speaking 7.0 / İş toplantılarında akıcı konuşma"
+            />
 
-          <Button type="submit" size="lg" isLoading={loading} disabled={loading} className="w-full gap-1.5">
-            Hesabı Oluştur
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-        </form>
+            {error ? (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+                {error}
+              </div>
+            ) : null}
 
-        <div className="mt-4 text-center text-xs text-slate-500">
-          Zaten hesabın var mı?{" "}
-          <Link href="/login" className="font-semibold text-primary-600 hover:underline dark:text-primary-400">
-            Giriş Yap
+            <Button
+              type="submit"
+              size="lg"
+              isLoading={loading}
+              disabled={loading}
+              className="w-full gap-1.5"
+            >
+              Hesabı Oluştur
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </form>
+        )}
+
+        <div className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
+          Zaten hesabınız var mı?{" "}
+          <Link href="/login" className="font-bold text-primary-600 hover:underline dark:text-primary-400">
+            Giriş Yapın
           </Link>
         </div>
 
-        <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>Tüm şifreler tek yönlü Scrypt + salt ile veritabanında saklanır.</span>
+        <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200/70 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-500 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-400">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+          <span>Supabase Auth JWT & PostgreSQL RLS ile korunur.</span>
         </div>
       </Card>
     </div>

@@ -3,19 +3,31 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Calendar, ExternalLink, FileText, Loader2 } from "lucide-react";
-import { Badge, Button, Card, CardContent } from "@/components/ui";
+import {
+  ArrowLeft,
+  Calendar,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+import { Badge, Button, Card, CardContent, useToast } from "@/components/ui";
+import { EventCreateModal } from "@/components/events/event-create-modal";
 import { usePlatform } from "@/lib/platform/platform-context";
 
 export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { data, loading, refresh, setSpeakingSheetOpen, preJoinMicMuted } = usePlatform();
+  const { addToast } = useToast();
+  const { data, loading, isSuperAdmin, refresh, setSpeakingSheetOpen, preJoinMicMuted } =
+    usePlatform();
+  const [editOpen, setEditOpen] = React.useState(false);
 
   if (loading || !data) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
+        <Loader2 className="h-7 w-7 animate-spin text-primary-500" />
       </div>
     );
   }
@@ -37,6 +49,8 @@ export default function EventDetailPage() {
     );
   }
 
+  const canManage = isSuperAdmin || evt.canManage;
+
   const handleJoin = async () => {
     await fetch("/api/platform/events", {
       method: "POST",
@@ -53,7 +67,7 @@ export default function EventDetailPage() {
     if (evt.delivery === "SPEAKING_ROOM") {
       const roomId = evt.targetLink.startsWith("room:")
         ? evt.targetLink.replace("room:", "")
-        : data.speakingRooms[0]?.id;
+        : evt.targetLink || data.speakingRooms[0]?.id;
       if (roomId) {
         await fetch("/api/platform/speaking", {
           method: "POST",
@@ -67,21 +81,54 @@ export default function EventDetailPage() {
     }
 
     await refresh();
-    router.push("/games");
+    router.push(`/games?play=${encodeURIComponent(evt.targetLink)}`);
+  };
+
+  const handleDelete = async () => {
+    const res = await fetch("/api/platform/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", eventId: evt.id }),
+    });
+    if (res.ok) {
+      addToast("Etkinlik silindi.", "success");
+      await refresh();
+      router.push("/events");
+    }
   };
 
   return (
     <div className="space-y-4">
-      <Link href="/events" className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600">
-        <ArrowLeft className="h-4 w-4" />
-        Tüm Etkinlikler
-      </Link>
+      <div className="flex items-center justify-between">
+        <Link
+          href="/events"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-600"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Tüm Etkinlikler
+        </Link>
+        {canManage ? (
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
+              <Pencil className="mr-1.5 h-3.5 w-3.5" />
+              Düzenle
+            </Button>
+            <Button size="sm" variant="danger" onClick={() => void handleDelete()}>
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Sil
+            </Button>
+          </div>
+        ) : null}
+      </div>
 
       <Card>
         <CardContent className="space-y-4 p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{evt.title}</h1>
-            <Badge variant="default">{evt.topic}</Badge>
+            <div className="flex gap-1.5">
+              <Badge variant="default">{evt.topic}</Badge>
+              <Badge variant="outline">{evt.status}</Badge>
+            </div>
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-300">{evt.description}</p>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
@@ -90,27 +137,28 @@ export default function EventDetailPage() {
               {new Date(evt.startsAt).toLocaleString("tr-TR")}
             </span>
             <span>Eğitmen: {evt.creatorName}</span>
+            <span>{evt.participantCount} katılımcı</span>
           </div>
 
-          {evt.homework && (
+          {evt.homework ? (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
               <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-                <FileText className="h-4 w-4 text-brand-500" />
+                <FileText className="h-4 w-4 text-primary-500" />
                 Etkinlik Ödevi: {evt.homework.title}
               </p>
-              {evt.homework.pdfUrl && (
+              {evt.homework.pdfUrl ? (
                 <a
                   href={evt.homework.pdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary-600 hover:underline"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   {evt.homework.pdfName || "PDF Ödevini Aç"}
                 </a>
-              )}
+              ) : null}
             </div>
-          )}
+          ) : null}
 
           <Button variant="primary" onClick={() => void handleJoin()}>
             <ExternalLink className="mr-1.5 h-4 w-4" />
@@ -118,6 +166,12 @@ export default function EventDetailPage() {
           </Button>
         </CardContent>
       </Card>
+
+      <EventCreateModal
+        open={editOpen}
+        editEvent={evt}
+        onClose={() => setEditOpen(false)}
+      />
     </div>
   );
 }
