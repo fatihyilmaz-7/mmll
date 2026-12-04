@@ -298,7 +298,7 @@ function MFAContent() {
                       const url = URL.createObjectURL(blob);
                       const a = document.createElement("a");
                       a.href = url;
-                      a.download = "langroom-backup-codes.txt";
+                      a.download = "mymultilanglab-backup-codes.txt";
                       a.click();
                       URL.revokeObjectURL(url);
                     }}

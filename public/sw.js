@@ -13,14 +13,14 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("push", (event) => {
   if (!event.data) return;
 
-  let payload = { title: "LangRoom", body: "Yeni bildiriminiz var.", data: {} };
+  let payload = { title: "MyMultiLangLab", body: "Yeni bildiriminiz var.", data: {} };
   try {
     payload = { ...payload, ...event.data.json() };
   } catch (err) {
     payload.body = event.data.text();
   }
 
-  const title = payload.title || "LangRoom";
+  const title = payload.title || "MyMultiLangLab";
   const options = {
     body: payload.body || "",
     data: payload.data || {},

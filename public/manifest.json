@@ -1,6 +1,6 @@
 {
-  "name": "LangRoom — English Learning Platform",
-  "short_name": "LangRoom",
+  "name": "MyMultiLangLab — English Learning Platform",
+  "short_name": "MyMultiLangLab",
   "description": "Mobile-first live Speaking Club, interactive English games, events and teacher messaging.",
   "start_url": "/",
   "display": "standalone",

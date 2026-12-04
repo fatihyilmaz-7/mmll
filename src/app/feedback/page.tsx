@@ -60,7 +60,7 @@ export default function FeedbackPage() {
         <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
         <h1 className="text-base font-bold text-slate-900 dark:text-white">Geri Bildiriminiz Alındı!</h1>
         <p className="text-xs text-slate-500">
-          Pilot geliştirme ekibimiz önerinizi inceleyip LangRoom deneyimini daha da iyileştirecek.
+          Pilot geliştirme ekibimiz önerinizi inceleyip MyMultiLangLab deneyimini daha da iyileştirecek.
         </p>
         <Button
           size="sm"

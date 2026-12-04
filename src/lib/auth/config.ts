@@ -40,7 +40,7 @@ export const AUTH_CONFIG = {
 
   // 2FA / TOTP configuration
   TOTP: {
-    ISSUER: 'LangRoom',
+    ISSUER: 'MyMultiLangLab',
     ALGORITHM: 'SHA1',
     DIGITS: 6,
     STEP_SECONDS: 30,

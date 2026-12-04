@@ -37,7 +37,7 @@ export function PwaInstallPrompt() {
   return (
     <div className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 text-xs dark:border-primary-900 dark:bg-primary-950/60">
       <div className="min-w-0">
-        <p className="font-bold text-primary-900 dark:text-primary-200">LangRoom Uygulamasını Yükle</p>
+        <p className="font-bold text-primary-900 dark:text-primary-200">MyMultiLangLab Uygulamasını Yükle</p>
         <p className="text-[10px] text-primary-700 dark:text-primary-300">
           Ana ekrana ekleyerek çevrimdışı ve tam ekran erişim sağlayın.
         </p>

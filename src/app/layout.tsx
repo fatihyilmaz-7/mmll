@@ -3,7 +3,7 @@ import "./globals.css";
 import { AppShell } from "@/components/layout/app-shell";
 
 export const metadata: Metadata = {
-  title: "LangRoom — English Academy & Live Speaking Platform",
+  title: "MyMultiLangLab — English Academy & Live Speaking Platform",
   description: "Mobile-first live English education, speaking clubs, CEFR academy and 2D games.",
   manifest: "/manifest.json",
 };

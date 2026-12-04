@@ -137,7 +137,7 @@ export function DesktopSidebar() {
       {/* Brand Wordmark (Instagram-style clean left rail header) */}
       <div className="flex items-center gap-3 px-6 pb-4 pt-6">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-sm font-black text-[#FFEFC4] shadow-glow">
-          LR
+          ML
         </div>
         <div>
           <p className="text-lg font-black tracking-tight text-slate-900 dark:text-white">

@@ -25,7 +25,7 @@ export function AppHeader() {
       {/* Mobile Brand */}
       <Link href="/" className="flex min-w-0 items-center gap-2.5 md:hidden">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-sm font-black text-[#FFEFC4] shadow-glow">
-          LR
+          ML
         </div>
         <div className="min-w-0">
           <h1 className="truncate text-sm font-extrabold leading-tight text-slate-900 dark:text-white">

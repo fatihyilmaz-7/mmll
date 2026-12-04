@@ -54,7 +54,7 @@ export async function GET() {
 
   const payload = {
     exported_at: new Date().toISOString(),
-    schema: "langroom-gdpr-export-v1",
+    schema: "mymultilanglab-gdpr-export-v1",
     profile,
     roles: roles || [],
     student_profile: studentProfile || null,
@@ -69,7 +69,7 @@ export async function GET() {
     status: 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="langroom-my-data-${new Date().toISOString().slice(0, 10)}.json"`,
+      "Content-Disposition": `attachment; filename="mymultilanglab-my-data-${new Date().toISOString().slice(0, 10)}.json"`,
     },
   });
 }

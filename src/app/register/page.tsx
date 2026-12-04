@@ -56,13 +56,13 @@ export default function RegisterPage() {
     <div className="w-full max-w-md space-y-5">
       <div className="space-y-2 text-center">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-2xl font-black text-[#FFEFC4] shadow-glow ring-1 ring-[#97D7FF]/35">
-          LR
+          ML
         </div>
         <span className="inline-flex items-center gap-1 rounded-full border border-primary-500/30 bg-primary-500/10 px-3 py-0.5 text-[11px] font-bold text-primary-600 dark:text-primary-300">
           <Sparkles className="h-3 w-3" /> Yeni Üyelik
         </span>
         <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-          LangRoom Hesabı Oluştur
+          MyMultiLangLab Hesabı Oluştur
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Yeni kayıt olan tüm kullanıcılar standart{" "}

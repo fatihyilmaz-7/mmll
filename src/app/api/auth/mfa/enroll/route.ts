@@ -15,8 +15,8 @@ export async function POST(req: NextRequest) {
 
   const { data, error } = await supabase.auth.mfa.enroll({
     factorType: "totp",
-    issuer: "LangRoom",
-    friendlyName: user.email || "LangRoom Authenticator",
+    issuer: "MyMultiLangLab",
+    friendlyName: user.email || "MyMultiLangLab Authenticator",
   });
 
   if (error || !data) {
