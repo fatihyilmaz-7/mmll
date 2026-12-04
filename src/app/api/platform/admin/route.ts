@@ -262,6 +262,13 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (d.action === "update_user_roles") {
+    if (d.userId === user.id && !d.roles.includes("SUPER_ADMIN")) {
+      return NextResponse.json(
+        { error: "Kendi SuperAdmin yetkinizi buradan kaldıramazsınız." },
+        { status: 400 }
+      );
+    }
+
     await db.from("user_roles").delete().eq("user_id", d.userId);
     const { error } = await db.from("user_roles").insert(
       d.roles.map((r) => ({ user_id: d.userId, role: r }))

@@ -1,8 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Check, Eye, Lock, Sparkles, Trophy } from "lucide-react";
-import { RANK_TIERS, getRankProgress, type RankTier } from "@/lib/ranks";
+import { Check, Lock, Shield, Sparkles, Trophy } from "lucide-react";
+import {
+  RANK_TIERS,
+  formatXp,
+  getRankProgress,
+  isExemptFromStudentRank,
+  type RankTier,
+} from "@/lib/ranks";
 import { cn } from "@/lib/utils";
 
 /**
@@ -329,20 +335,53 @@ function RankBannerPattern({ rank }: { rank: RankTier }) {
 }
 
 /**
- * Dynamic themed banner displayed behind the profile avatar showing the user's live rank & XP progress.
+ * Dynamic themed banner displayed behind the profile avatar:
+ * - Teachers & SuperAdmins receive a clean executive/staff banner without student XP levels.
+ * - Students receive their live earned rank banner (without preview mode or XP progress bar).
  */
 export function RankBanner({
   xpPoints,
-  previewTier,
-  onClearPreview,
+  roles,
 }: {
   xpPoints: number;
-  previewTier: RankTier | null;
-  onClearPreview?: () => void;
+  roles?: readonly string[];
 }) {
+  const isStaffMember = isExemptFromStudentRank(roles);
+
+  if (isStaffMember) {
+    const isAdmin = roles?.includes("SUPER_ADMIN");
+    const isTeacher = roles?.includes("TEACHER");
+    const staffLabel =
+      isAdmin && isTeacher ? "SuperAdmin · Eğitmen" : isAdmin ? "SuperAdmin Yönetim" : "Eğitmen";
+
+    return (
+      <div
+        style={{
+          background: "linear-gradient(135deg, #041E2B 0%, #086288 55%, #4D8DBA 100%)",
+        }}
+        className="relative flex h-32 flex-col justify-between overflow-hidden px-5 py-3.5 text-white sm:h-40 sm:px-7"
+      >
+        <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-20" viewBox="0 0 800 160" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 95 C 180 50, 340 135, 520 85 C 650 50, 740 110, 800 80 L 800 160 L 0 160 Z" fill="#97D7FF" fillOpacity="0.35" />
+          <path d="M0 125 C 210 85, 400 150, 600 105 C 710 80, 765 115, 800 110 L 800 160 L 0 160 Z" fill="#FFEFC4" fillOpacity="0.18" />
+        </svg>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-transparent" />
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-950/45 px-3 py-1 backdrop-blur-md">
+            <Shield className="h-4 w-4 text-[#FFEFC4]" />
+            <span className="text-xs font-black tracking-wide text-white">{staffLabel}</span>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/40 px-2.5 py-1 text-[11px] font-bold text-[#FFEFC4] backdrop-blur-md">
+            Ocean Academy Akademik Kadro
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   const real = getRankProgress(xpPoints);
-  const displayRank = previewTier || real.current;
-  const isPreview = Boolean(previewTier && previewTier.level !== real.current.level);
+  const displayRank = real.current;
 
   const tierAnimationClass =
     displayRank.level === 10
@@ -363,14 +402,13 @@ export function RankBanner({
               : undefined,
       }}
       className={cn(
-        "relative flex h-36 flex-col justify-between overflow-hidden px-5 py-3.5 text-white transition-all sm:h-44 sm:px-7",
+        "relative flex h-32 flex-col justify-between overflow-hidden px-5 py-3.5 text-white transition-all sm:h-40 sm:px-7",
         tierAnimationClass
       )}
     >
       <RankBannerPattern rank={displayRank} />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-slate-950/10" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/55 via-slate-950/15 to-transparent" />
 
-      {/* Top Row: Rank Badge + Preview pill if inspecting another tier */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-950/45 px-3 py-1 backdrop-blur-md">
           <RankCrestSvg
@@ -386,60 +424,38 @@ export function RankBanner({
           </span>
         </div>
 
-        {isPreview && onClearPreview ? (
-          <button
-            type="button"
-            onClick={onClearPreview}
-            className="inline-flex items-center gap-1 rounded-full border border-white/40 bg-slate-950/65 px-3 py-1 text-[11px] font-bold text-[#FFEFC4] backdrop-blur hover:bg-slate-950"
-          >
-            Önizleme Modu · Gerçek Seviyeme Dön
-          </button>
-        ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/40 px-2.5 py-1 text-[11px] font-bold text-[#FFEFC4] backdrop-blur-md">
-            <Sparkles className="h-3 w-3" />
-            {displayRank.themeLabel}
-          </span>
-        )}
-      </div>
-
-      {/* Bottom Right XP Progress to Next Rank */}
-      <div className="relative z-10 flex justify-end">
-        <div className="w-full max-w-xs rounded-2xl border border-white/20 bg-slate-950/55 px-3.5 py-2 backdrop-blur-md sm:max-w-sm">
-          <div className="flex items-center justify-between text-[11px] font-bold">
-            <span className="text-[#FFEFC4]">
-              {real.next
-                ? `Sonraki: ${real.next.name} (${real.xpToNext} XP kaldı)`
-                : "Maksimum Rütbe: Efsane!"}
-            </span>
-            <span className="tabular-nums text-white">{xpPoints} XP</span>
-          </div>
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${real.progressPct}%`,
-                background: displayRank.isGradient
-                  ? "linear-gradient(90deg, #FFD700, #FF2E93, #00E5FF)"
-                  : "#FFEFC4",
-              }}
-            />
-          </div>
-        </div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/40 px-2.5 py-1 text-[11px] font-bold text-[#FFEFC4] backdrop-blur-md">
+          <Sparkles className="h-3 w-3" />
+          {displayRank.themeLabel}
+        </span>
       </div>
     </div>
   );
 }
 
 /**
- * Framed Avatar ring styled according to the user's active (or previewed) rank tier.
+ * Framed Avatar ring styled according to the user's automatic rank tier (or crisp ocean ring for staff).
  */
 export function RankAvatarFrame({
   rank,
+  isStaffMember,
   children,
 }: {
   rank: RankTier;
+  isStaffMember?: boolean;
   children: React.ReactNode;
 }) {
+  if (isStaffMember) {
+    return (
+      <div
+        style={{ background: "linear-gradient(135deg, #086288, #4D8DBA, #97D7FF)" }}
+        className="relative rounded-full p-[3px] shadow-lg"
+      >
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div
       style={{ background: rank.ringStyle }}
@@ -455,59 +471,109 @@ export function RankAvatarFrame({
 }
 
 /**
- * Interactive showcase grid of all 10 rank badges with live preview switching.
+ * Prominent XP Progress Bar card for the Home Screen (students only).
  */
-export function RankShowcaseGrid({
-  xpPoints,
-  previewTier,
-  onPreviewTier,
-}: {
-  xpPoints: number;
-  previewTier: RankTier | null;
-  onPreviewTier: (tier: RankTier | null) => void;
-}) {
+export function HomeXpProgressCard({ xpPoints }: { xpPoints: number }) {
+  const rank = getRankProgress(xpPoints);
+
+  return (
+    <div className="studio-card overflow-hidden p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div
+            style={{ background: rank.current.bannerGradient }}
+            className={cn(
+              "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-md",
+              rank.current.animationTier !== "static" && "rank-shimmer"
+            )}
+          >
+            <RankCrestSvg rank={rank.current} size={30} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black text-slate-900 dark:text-white">
+                Seviye {rank.current.level} · {rank.current.name}
+              </span>
+              <span className="rounded-full bg-[#97D7FF]/35 px-2 py-0.5 text-[10px] font-bold text-[#086288] dark:bg-[#086288] dark:text-[#FFEFC4]">
+                %{rank.progressPct}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-[#97D7FF]">
+              {rank.next
+                ? `Sonraki rütbe ${rank.next.name} için ${formatXp(rank.xpToNext)} XP kaldı`
+                : "Maksimum rütbeye ulaştın: Şeref Duvarı · Efsane!"}
+            </p>
+          </div>
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 rounded-2xl bg-[#FFEFC4] px-3.5 py-2 text-sm font-black text-[#086288] ring-1 ring-inset ring-[#E0AE42]/40 dark:bg-[#FFEFC4]/15 dark:text-[#FFEFC4] dark:ring-[#FFEFC4]/30">
+          <Sparkles className="h-4 w-4" />
+          <span className="tabular-nums">{formatXp(xpPoints)} XP</span>
+        </div>
+      </div>
+
+      {/* XP Bar */}
+      <div className="mt-3.5">
+        <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200/80 p-0.5 dark:bg-[#03141E]">
+          <div
+            className={cn(
+              "h-full rounded-full transition-all duration-700",
+              rank.current.level === 10 && "rank-holo-bg"
+            )}
+            style={{
+              width: `${Math.max(4, rank.progressPct)}%`,
+              background: rank.current.isGradient
+                ? "linear-gradient(90deg, #FFD700, #FF2E93, #00E5FF)"
+                : rank.current.bannerGradient,
+            }}
+          />
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-[#97D7FF]/80">
+          <span className="tabular-nums">{formatXp(rank.current.minXp)} XP</span>
+          <span className="truncate px-2 text-center text-[#086288] dark:text-[#FFEFC4]">
+            {rank.current.perk}
+          </span>
+          <span className="tabular-nums">
+            {rank.next ? `${formatXp(rank.next.minXp)} XP` : `${formatXp(xpPoints)} XP`}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Automatic 10-Level Rank Roadmap (read-only showcase without preview mode).
+ */
+export function RankShowcaseGrid({ xpPoints }: { xpPoints: number }) {
   const { current } = getRankProgress(xpPoints);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-            <Trophy className="h-4 w-4 text-[#086288] dark:text-[#FFEFC4]" />
-            10 Seviyeli Rütbe Sistemi
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-[#97D7FF]/80">
-            Rozetlerin profil arka planı ve animasyon etkisini görmek için herhangi bir seviyede &ldquo;Önizle&rdquo;ye dokunun.
-          </p>
-        </div>
-        {previewTier ? (
-          <button
-            type="button"
-            onClick={() => onPreviewTier(null)}
-            className="rounded-full bg-[#086288] px-3 py-1 text-xs font-bold text-[#FFEFC4] hover:bg-[#064E6D]"
-          >
-            Gerçek Seviyeme Dön ({current.name})
-          </button>
-        ) : null}
+      <div>
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+          <Trophy className="h-4 w-4 text-[#086288] dark:text-[#FFEFC4]" />
+          10 Seviyeli Rütbe Sistemi
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-[#97D7FF]/80">
+          Oyun, Akademi etkinlikleri ve eğitmeninizin verdiği ek puanlarla XP kazandıkça rütbeniz otomatik olarak yükselir.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {RANK_TIERS.map((tier) => {
           const unlocked = xpPoints >= tier.minXp;
           const isCurrent = current.level === tier.level;
-          const isPreviewing = previewTier?.level === tier.level;
 
           return (
             <div
               key={tier.level}
               className={cn(
                 "relative flex flex-col justify-between rounded-2xl border p-3.5 transition",
-                isPreviewing
-                  ? "border-[#086288] bg-[#97D7FF]/20 ring-2 ring-[#97D7FF] dark:border-[#97D7FF] dark:bg-[#086288]/55"
-                  : isCurrent
-                    ? "border-[#4D8DBA] bg-[#FFEFC4]/40 dark:border-[#FFEFC4]/40 dark:bg-[#086288]/35"
-                    : "border-[#4D8DBA]/20 bg-white/80 dark:border-[#97D7FF]/12 dark:bg-[#051F2E]/80",
-                !unlocked && !isPreviewing && "opacity-85"
+                isCurrent
+                  ? "border-[#086288] bg-[#FFEFC4]/45 ring-2 ring-[#FFEFC4] dark:border-[#FFEFC4]/50 dark:bg-[#086288]/45"
+                  : "border-[#4D8DBA]/20 bg-white/80 dark:border-[#97D7FF]/12 dark:bg-[#051F2E]/80",
+                !unlocked && "opacity-80"
               )}
             >
               <div>
@@ -527,7 +593,7 @@ export function RankShowcaseGrid({
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-200/70 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      <Lock className="h-2.5 w-2.5" /> {tier.minXp} XP
+                      <Lock className="h-2.5 w-2.5" /> {formatXp(tier.minXp)} XP
                     </span>
                   )}
                 </div>
@@ -555,18 +621,10 @@ export function RankShowcaseGrid({
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center justify-between border-t border-[#4D8DBA]/15 pt-2 dark:border-[#97D7FF]/12">
+              <div className="mt-3 border-t border-[#4D8DBA]/15 pt-2 dark:border-[#97D7FF]/12">
                 <span className="font-mono text-[10px] font-semibold text-slate-500 dark:text-[#97D7FF]/70">
-                  {tier.minXp}+ XP · {tier.animationLabel}
+                  {formatXp(tier.minXp)}+ XP · {tier.animationLabel}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onPreviewTier(isPreviewing ? null : tier)}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#97D7FF]/25 px-2.5 py-0.5 text-[10px] font-bold text-[#086288] transition hover:bg-[#086288] hover:text-white dark:bg-[#086288]/60 dark:text-[#FFEFC4]"
-                >
-                  <Eye className="h-3 w-3" />
-                  {isPreviewing ? "Kapat" : "Önizle"}
-                </button>
               </div>
             </div>
           );

@@ -44,7 +44,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(192, 192, 192, 0.24)",
     badgeText: "#F8FAFC",
     ringStyle: "linear-gradient(135deg, #7A828C, #C0C0C0, #F1F5F9)",
-    minXp: 100,
+    minXp: 5_000,
     themeLabel: "Parlak metal, yıldızlı kalkan",
     perk: "Haftalık ilerleme istatistikleri paneli açılır",
     animationTier: "static",
@@ -60,7 +60,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(255, 215, 0, 0.24)",
     badgeText: "#FFF9D6",
     ringStyle: "linear-gradient(135deg, #B8860B, #FFD700, #FFF3A1)",
-    minXp: 250,
+    minXp: 15_000,
     themeLabel: "Altın taç, parlayan kenarlar",
     perk: "Platformun tema ve renk seçenekleri açılır",
     animationTier: "static",
@@ -76,7 +76,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(95, 211, 200, 0.24)",
     badgeText: "#E6FFFC",
     ringStyle: "linear-gradient(135deg, #32938B, #5FD3C8, #D9FFFB)",
-    minXp: 500,
+    minXp: 35_000,
     themeLabel: "Soğuk turkuaz-gümüş, geometrik kanatlı rozet",
     perk: 'Ödevlerde 1 kez "ek süre jokeri" hakkı',
     animationTier: "shimmer",
@@ -92,7 +92,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(80, 200, 120, 0.24)",
     badgeText: "#E6FFF0",
     ringStyle: "linear-gradient(135deg, #1E6B40, #50C878, #A8F2C1)",
-    minXp: 900,
+    minXp: 65_000,
     themeLabel: "Yeşil kristal, yaprak motifleri",
     perk: '"Seri kalkanı": günlük çalışma serisi 1 gün kaçırılsa bozulmaz',
     animationTier: "shimmer",
@@ -108,7 +108,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(15, 82, 186, 0.35)",
     badgeText: "#DBEAFE",
     ringStyle: "linear-gradient(135deg, #082F70, #0F52BA, #7CB3FF)",
-    minXp: 1400,
+    minXp: 110_000,
     themeLabel: "Derin mavi, dalga ve su efekti",
     perk: "Arkadaşlarına meydan okuma (düello) modu açılır",
     animationTier: "shimmer",
@@ -124,7 +124,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(224, 17, 95, 0.3)",
     badgeText: "#FFE4EE",
     ringStyle: "linear-gradient(135deg, #7A0633, #E0115F, #FF85B3)",
-    minXp: 2000,
+    minXp: 175_000,
     themeLabel: "Kırmızı kristal, alev efekti",
     perk: "Hafta sonları çift XP kazanma etkinliği",
     animationTier: "shimmer",
@@ -140,7 +140,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(185, 242, 255, 0.25)",
     badgeText: "#F0FCFF",
     ringStyle: "linear-gradient(135deg, #3DA7C4, #B9F2FF, #FFFFFF)",
-    minXp: 2800,
+    minXp: 260_000,
     themeLabel: "Buz kristali, parıltı animasyonu",
     perk: "Animasyonlu avatar çerçevesi, liderlik tablosunda öne çıkma",
     animationTier: "animated",
@@ -156,7 +156,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(155, 48, 255, 0.3)",
     badgeText: "#F5E8FF",
     ringStyle: "linear-gradient(135deg, #4B0C80, #9B30FF, #E0B3FF)",
-    minXp: 3800,
+    minXp: 380_000,
     themeLabel: "Mor galaksi, yıldız tozu",
     perk: "Mentor yetkisi: diğer öğrencilerin sorularını cevaplayabilir, soru önerebilir",
     animationTier: "animated",
@@ -173,7 +173,7 @@ export const RANK_TIERS: RankTier[] = [
     badgeBg: "rgba(255, 46, 147, 0.28)",
     badgeText: "#FFFFFF",
     ringStyle: "conic-gradient(from 0deg, #FFD700, #FF2E93, #00E5FF, #FFD700)",
-    minXp: 5000,
+    minXp: 550_000,
     themeLabel: "Holografik, ışıldayan taç, yanıp sönen aura",
     perk: '"Şeref Duvarı"nda isim, özel unvan, başarı sertifikası',
     animationTier: "animated",
@@ -181,6 +181,18 @@ export const RANK_TIERS: RankTier[] = [
     effectName: "Holografik Süpernova",
   },
 ];
+
+/**
+ * Teachers and SuperAdmins do not participate in student XP levels/ranks.
+ */
+export function isExemptFromStudentRank(roles: readonly string[] | undefined | null): boolean {
+  if (!roles || roles.length === 0) return false;
+  return roles.includes("SUPER_ADMIN") || roles.includes("TEACHER");
+}
+
+export function formatXp(xp: number | undefined | null): string {
+  return Math.max(0, Math.floor(xp || 0)).toLocaleString("tr-TR");
+}
 
 export function getRankProgress(xpPoints: number): {
   current: RankTier;

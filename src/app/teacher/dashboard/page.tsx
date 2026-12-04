@@ -4,11 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowUpRight,
   BarChart3,
   BookOpen,
   Calendar,
   Loader2,
   Shield,
+  Sparkles,
+  Trophy,
   Users,
 } from "lucide-react";
 import {
@@ -20,11 +23,49 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge, Button, Card, CardContent } from "@/components/ui";
+import { Avatar, Badge, Button, Card, CardContent, useToast } from "@/components/ui";
 import { usePlatform } from "@/lib/platform/platform-context";
+import { formatXp, getRankProgress } from "@/lib/ranks";
+import { RankCrestSvg } from "@/components/profile/rank-system";
+import { StudentXpModal, type XpTargetStudent } from "@/components/staff/student-xp-modal";
 
 export default function TeacherDashboardPage() {
-  const { data, loading, isStaff, isSuperAdmin } = usePlatform();
+  const { addToast } = useToast();
+  const { data, loading, isStaff, isSuperAdmin, refresh } = usePlatform();
+  const [xpModalTarget, setXpModalTarget] = React.useState<XpTargetStudent | null>(null);
+  const [busyStudentId, setBusyStudentId] = React.useState<string | null>(null);
+
+  const handleQuickAction = async (
+    student: { id: string; name: string },
+    payload: { action: "award_xp"; amount: number } | { action: "level_up" }
+  ) => {
+    setBusyStudentId(student.id);
+    try {
+      const res = await fetch("/api/platform/xp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payload,
+          targetUserId: student.id,
+          note: payload.action === "level_up" ? "Eğitmen seviye yükseltmesi" : "Eğitmen ek puan ödülü",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        addToast(json.error || "İşlem başarısız.", "error");
+        return;
+      }
+      addToast(
+        payload.action === "level_up"
+          ? `${student.name} seviye atladı: ${json.afterLevel}. ${json.afterRankName}!`
+          : `${student.name} hesabına +${formatXp(payload.amount)} XP eklendi!`,
+        "success"
+      );
+      await refresh();
+    } finally {
+      setBusyStudentId(null);
+    }
+  };
 
   if (loading || !data) {
     return (
@@ -238,6 +279,125 @@ export default function TeacherDashboardPage() {
           </CardContent>
         </Card>
       )}
+      {/* Student XP Boost & Level-Up Manager */}
+      <Card>
+        <CardContent className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
+                <Trophy className="h-5 w-5 text-[#086288] dark:text-[#FFEFC4]" />
+                Öğrencilere Ek Puan (XP) & Seviye Atlatma
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-[#97D7FF]/80">
+                Öğrencilere ek XP tanımlayabilir veya doğrudan üst rütbeye terfi ettirebilirsiniz.
+              </p>
+            </div>
+            <Link href="/teacher/classes">
+              <Button size="sm" variant="outline">
+                Sınıfları Yönet →
+              </Button>
+            </Link>
+          </div>
+
+          {visibleStudents.length === 0 ? (
+            <p className="mt-4 rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
+              Henüz sınıfınızda veya grubunuzda öğrenci bulunmuyor. Sınıflar sayfasından öğrenci eklediğinizde buradan XP verebilirsiniz.
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {visibleStudents.map((st) => {
+                const stXp = st.xpPoints || 0;
+                const rank = getRankProgress(stXp);
+                const busy = busyStudentId === st.id;
+                return (
+                  <div
+                    key={st.id}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-[#4D8DBA]/25 bg-[#F4F9FD]/75 p-4 dark:border-[#97D7FF]/15 dark:bg-[#051F2E]/70"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Avatar src={st.avatarUrl || undefined} fallback={st.name} size="sm" isOnline={st.isOnline} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                            {st.name}
+                          </p>
+                          <p className="text-[11px] font-semibold text-[#4D8DBA] dark:text-[#97D7FF]">
+                            {st.currentLevel || "A2"} → {st.targetLevel} · Seviye {rank.current.level} ({rank.current.shortName})
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FFEFC4] px-2.5 py-1 text-xs font-black text-[#086288]">
+                        <RankCrestSvg rank={rank.current} size={14} />
+                        {formatXp(stXp)} XP
+                      </span>
+                    </div>
+
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#03141E]">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.max(4, rank.progressPct)}%`,
+                          background: rank.current.bannerGradient,
+                        }}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void handleQuickAction(st, { action: "award_xp", amount: 1000 })}
+                        className="h-8 gap-1 px-2.5 text-xs"
+                      >
+                        <Sparkles className="h-3 w-3 text-[#086288] dark:text-[#FFEFC4]" />
+                        +1.000 XP
+                      </Button>
+                      {rank.next ? (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={busy}
+                          onClick={() => void handleQuickAction(st, { action: "level_up" })}
+                          className="h-8 gap-1 px-2.5 text-xs"
+                        >
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                          Seviye Atlat ({rank.next.shortName})
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="subtle"
+                        disabled={busy}
+                        onClick={() =>
+                          setXpModalTarget({
+                            id: st.id,
+                            name: st.name,
+                            xpPoints: stXp,
+                            currentLevel: st.currentLevel,
+                            targetLevel: st.targetLevel,
+                          })
+                        }
+                        className="ml-auto h-8 px-2.5 text-xs"
+                      >
+                        Özel Puan / Seç
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <StudentXpModal
+        target={xpModalTarget}
+        onClose={() => setXpModalTarget(null)}
+        onSuccess={async () => {
+          await refresh();
+        }}
+      />
     </div>
   );
 }

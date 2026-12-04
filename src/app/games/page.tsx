@@ -50,6 +50,7 @@ import {
   type GameTopicKey,
 } from "@/lib/games/question-bank";
 import { usePlatform, type GameResultDTO } from "@/lib/platform/platform-context";
+import { formatXp, isExemptFromStudentRank } from "@/lib/ranks";
 
 const GRAPHICAL_2D_GAMES = [
   {
@@ -235,7 +236,9 @@ function GamesContent() {
             <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
               Game Space — 10 İnteraktif & 2D Grafik Oyun
             </h1>
-            <Badge variant="success">{data.user.xpPoints} XP</Badge>
+            {!isExemptFromStudentRank(data.user.roles) ? (
+              <Badge variant="success">{formatXp(data.user.xpPoints)} XP</Badge>
+            ) : null}
           </div>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             Konu ve CEFR seviyeni seç; her oyundaki süren, skorun ve hataların Supabase&apos;e ve Kelime Defterine kaydedilir.

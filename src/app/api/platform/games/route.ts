@@ -74,8 +74,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  // Award XP based on score + accuracy
-  const earnedXp = Math.max(5, d.score * 10 + Math.round(accuracyPct / 5));
+  // Award XP based on score + accuracy (scaled for large tier progression)
+  const earnedXp = Math.max(150, d.score * 120 + accuracyPct * 5);
   await db
     .from("users")
     .update({ xp_points: (user.xpPoints || 0) + earnedXp })

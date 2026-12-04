@@ -31,8 +31,8 @@ import {
 } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { usePlatform, type EventDTO } from "@/lib/platform/platform-context";
-import { getRankProgress } from "@/lib/ranks";
-import { RankCrestSvg } from "@/components/profile/rank-system";
+import { formatXp, isExemptFromStudentRank } from "@/lib/ranks";
+import { HomeXpProgressCard } from "@/components/profile/rank-system";
 
 const TOPIC_DEFAULT_SVG: Record<string, string> = {
   GAME: "/assets/event-defaults/game.svg",
@@ -74,7 +74,7 @@ export default function HomePage() {
 
   const { user, speakingRooms, events, myGameResults, recentLogs, vocabulary, completedLessons } =
     data;
-  const rank = getRankProgress(user.xpPoints);
+  const isStaffMember = isExemptFromStudentRank(user.roles);
 
   const totalAttempts = myGameResults.length;
   const totalMinutes = Math.round(
@@ -196,7 +196,10 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 2. SPEAKING CLUB LOBBY SUMMARY POST */}
+        {/* 2. STUDENT XP BAR & RANK PROGRESS (Home Screen only, hidden for Teachers/SuperAdmins) */}
+        {!isStaffMember ? <HomeXpProgressCard xpPoints={user.xpPoints} /> : null}
+
+        {/* 3. SPEAKING CLUB LOBBY SUMMARY POST */}
         <Card className="overflow-hidden p-0">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2.5">
@@ -416,7 +419,9 @@ export default function HomePage() {
                 {user.name}
               </p>
               <p className="truncate text-xs text-[#4D8DBA] dark:text-[#97D7FF]">
-                {user.currentLevel} → {user.targetLevel} · {user.targetLanguage}
+                {isStaffMember
+                  ? `${user.roles.includes("SUPER_ADMIN") ? "SuperAdmin" : "Öğretmen"} · ${user.targetLanguage}`
+                  : `${user.currentLevel} → ${user.targetLevel} · ${user.targetLanguage}`}
               </p>
             </div>
             <Link
@@ -427,43 +432,49 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-3 flex items-center justify-between rounded-xl border border-[#4D8DBA]/20 bg-white/80 px-3 py-2 dark:border-[#97D7FF]/12 dark:bg-[#03141E]/75">
-            <div className="flex items-center gap-2">
-              <RankCrestSvg rank={rank.current} size={22} />
-              <div>
-                <p className="text-[11px] font-extrabold text-slate-900 dark:text-white">
-                  Seviye {rank.current.level} · {rank.current.name}
+          {!isStaffMember ? (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-[#FFEFC4]/70 px-3 py-2 dark:bg-[#FFEFC4]/15">
+                <p className="text-[10px] font-bold uppercase text-[#086288] dark:text-[#FFEFC4]">
+                  XP Puanı
                 </p>
-                <p className="text-[10px] text-[#4D8DBA] dark:text-[#97D7FF]">
-                  {rank.next ? `${rank.xpToNext} XP → ${rank.next.name}` : "Maksimum Rütbe"}
+                <p className="tabular-nums flex items-center gap-1 text-base font-black text-[#086288] dark:text-[#FFEFC4]">
+                  <Sparkles className="h-4 w-4" />
+                  {formatXp(user.xpPoints)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#97D7FF]/25 px-3 py-2 dark:bg-[#086288]/55">
+                <p className="text-[10px] font-bold uppercase text-[#086288] dark:text-[#97D7FF]">
+                  Seri
+                </p>
+                <p className="tabular-nums flex items-center gap-1 text-base font-black text-[#086288] dark:text-white">
+                  <Flame className="h-4 w-4 text-amber-500" />
+                  {user.streakDays} gün
                 </p>
               </div>
             </div>
-            <span className="tabular-nums text-[10px] font-bold text-[#086288] dark:text-[#FFEFC4]">
-              %{rank.progressPct}
-            </span>
-          </div>
-
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-[#FFEFC4]/70 px-3 py-2 dark:bg-[#FFEFC4]/15">
-              <p className="text-[10px] font-bold uppercase text-[#086288] dark:text-[#FFEFC4]">
-                XP Puanı
-              </p>
-              <p className="tabular-nums flex items-center gap-1 text-base font-black text-[#086288] dark:text-[#FFEFC4]">
-                <Sparkles className="h-4 w-4" />
-                {user.xpPoints}
-              </p>
+          ) : (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Link
+                href={user.roles.includes("SUPER_ADMIN") ? "/admin/dashboard" : "/teacher/dashboard"}
+                className="rounded-xl bg-[#086288] px-3 py-2 text-white transition hover:bg-[#064D6B]"
+              >
+                <p className="text-[10px] font-bold uppercase text-[#97D7FF]">Kadro Paneli</p>
+                <p className="mt-0.5 text-xs font-extrabold text-[#FFEFC4]">
+                  {user.roles.includes("SUPER_ADMIN") ? "Yönetim & Rol →" : "Öğrenci XP Ver →"}
+                </p>
+              </Link>
+              <div className="rounded-xl bg-[#97D7FF]/25 px-3 py-2 dark:bg-[#086288]/55">
+                <p className="text-[10px] font-bold uppercase text-[#086288] dark:text-[#97D7FF]">
+                  Öğrenci
+                </p>
+                <p className="tabular-nums flex items-center gap-1 text-base font-black text-[#086288] dark:text-white">
+                  <Users className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
+                  {data.visibleStudents.length} kişi
+                </p>
+              </div>
             </div>
-            <div className="rounded-xl bg-[#97D7FF]/25 px-3 py-2 dark:bg-[#086288]/55">
-              <p className="text-[10px] font-bold uppercase text-[#086288] dark:text-[#97D7FF]">
-                Seri
-              </p>
-              <p className="tabular-nums flex items-center gap-1 text-base font-black text-[#086288] dark:text-white">
-                <Flame className="h-4 w-4 text-amber-500" />
-                {user.streakDays} gün
-              </p>
-            </div>
-          </div>
+          )}
 
           <div className="mt-3 rounded-xl border border-[#4D8DBA]/20 bg-[#F4F9FD] p-3 text-xs dark:border-[#97D7FF]/12 dark:bg-[#03141E]">
             <p className="flex items-center gap-1 text-[10px] font-bold uppercase text-[#086288] dark:text-[#FFEFC4]">

@@ -19,7 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import { usePlatform } from "@/lib/platform/platform-context";
-import { getRankProgress } from "@/lib/ranks";
+import { getRankProgress, isExemptFromStudentRank } from "@/lib/ranks";
 import { Avatar } from "@/components/ui";
 
 export interface NavItem {
@@ -58,7 +58,7 @@ function isActive(pathname: string, href: string) {
 export function BottomNav() {
   const pathname = usePathname();
   const { t } = useI18n();
-  const { isSuperAdmin } = usePlatform();
+  const { isSuperAdmin, isTeacher } = usePlatform();
 
   if (AUTH_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return null;
@@ -71,11 +71,21 @@ export function BottomNav() {
           key: "admin",
           href: "/admin/dashboard",
           labelKey: "nav.admin",
-          fallbackLabel: "Admin",
+          fallbackLabel: "Yönetim",
           icon: ShieldCheck,
         },
       ]
-    : MOBILE_CORE_NAV;
+    : isTeacher
+      ? [
+          ...MOBILE_CORE_NAV.slice(0, 5),
+          {
+            key: "teacher",
+            href: "/teacher/dashboard",
+            fallbackLabel: "Eğitmen",
+            icon: GraduationCap,
+          },
+        ]
+      : MOBILE_CORE_NAV;
 
   return (
     <nav
@@ -241,8 +251,13 @@ export function DesktopSidebar() {
                 {data.user.name}
               </p>
               <p className="truncate text-[10px] text-[#4D8DBA] dark:text-[#97D7FF]">
-                Seviye {getRankProgress(data.user.xpPoints).current.level} ·{" "}
-                {getRankProgress(data.user.xpPoints).current.shortName} · {data.user.targetLevel}
+                {isExemptFromStudentRank(data.user.roles)
+                  ? data.user.roles.includes("SUPER_ADMIN") && data.user.roles.includes("TEACHER")
+                    ? "SuperAdmin · Eğitmen"
+                    : data.user.roles.includes("SUPER_ADMIN")
+                      ? "SuperAdmin Yönetim"
+                      : "Eğitmen Hesabı"
+                  : `Seviye ${getRankProgress(data.user.xpPoints).current.level} · ${getRankProgress(data.user.xpPoints).current.shortName} · ${data.user.targetLevel}`}
               </p>
             </div>
             <button

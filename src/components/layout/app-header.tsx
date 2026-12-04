@@ -9,6 +9,7 @@ import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useI18n } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
 import { usePlatform } from "@/lib/platform/platform-context";
+import { formatXp, isExemptFromStudentRank } from "@/lib/ranks";
 
 export function AppHeader() {
   const { resolvedTheme, toggleTheme } = useTheme();
@@ -62,10 +63,12 @@ export function AppHeader() {
                     ? "Öğretmen"
                     : `Öğrenci · ${user.currentLevel} → ${user.targetLevel}`}
             </Badge>
-            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FFEFC4] px-2.5 py-1 text-[11px] font-bold text-[#086288] ring-1 ring-inset ring-[#E0AE42]/35 dark:bg-[#FFEFC4]/18 dark:text-[#FFEFC4] dark:ring-[#FFEFC4]/30">
-              <Sparkles className="h-3 w-3" />
-              {user.xpPoints} XP
-            </span>
+            {!isExemptFromStudentRank(user.roles) ? (
+              <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FFEFC4] px-2.5 py-1 text-[11px] font-bold text-[#086288] ring-1 ring-inset ring-[#E0AE42]/35 dark:bg-[#FFEFC4]/18 dark:text-[#FFEFC4] dark:ring-[#FFEFC4]/30">
+                <Sparkles className="h-3 w-3" />
+                {formatXp(user.xpPoints)} XP
+              </span>
+            ) : null}
           </>
         ) : null}
       </div>

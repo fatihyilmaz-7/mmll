@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, CardContent, useToast } from "@/components/ui";
 import { usePlatform } from "@/lib/platform/platform-context";
-import { getRankProgress, type RankTier } from "@/lib/ranks";
+import { getRankProgress, isExemptFromStudentRank } from "@/lib/ranks";
 import {
   RankAvatarFrame,
   RankBanner,
@@ -36,7 +36,6 @@ export default function ProfilePage() {
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [sheetTab, setSheetTab] = React.useState<"info" | "account">("info");
   const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
-  const [previewTier, setPreviewTier] = React.useState<RankTier | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -58,7 +57,7 @@ export default function ProfilePage() {
       : 0;
 
   const rankProgress = getRankProgress(user.xpPoints);
-  const activeDisplayRank = previewTier || rankProgress.current;
+  const isStaffMember = isExemptFromStudentRank(user.roles);
 
   const initials = user.name
     .split(" ")
@@ -109,17 +108,13 @@ export default function ProfilePage() {
     <div className="space-y-6">
       {/* Social-Media Profile Header with Dynamic Rank Banner & Framed Avatar */}
       <div className="studio-card overflow-hidden p-0">
-        <RankBanner
-          xpPoints={user.xpPoints}
-          previewTier={previewTier}
-          onClearPreview={() => setPreviewTier(null)}
-        />
+        <RankBanner xpPoints={user.xpPoints} roles={user.roles} />
 
         <div className="px-5 pb-6 sm:px-8">
-          <div className="-mt-12 flex flex-col gap-4 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-end gap-4">
-              <div className="relative z-10">
-                <RankAvatarFrame rank={activeDisplayRank}>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-5">
+              <div className="relative z-10 -mt-12 w-fit shrink-0 sm:-mt-14">
+                <RankAvatarFrame rank={rankProgress.current} isStaffMember={isStaffMember}>
                   {user.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -157,18 +152,20 @@ export default function ProfilePage() {
                 </button>
               </div>
 
-              <div className="pb-1">
+              <div className="min-w-0 pt-1 sm:pb-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-xl font-black text-slate-900 dark:text-white sm:text-2xl">
                     {user.name}
                   </h1>
-                  <RankCrestSvg rank={activeDisplayRank} size={24} />
+                  {!isStaffMember ? <RankCrestSvg rank={rankProgress.current} size={24} /> : null}
                 </div>
 
-                {/* No raw email displayed publicly — show Rank Title + Target Language instead */}
+                {/* No raw email displayed publicly — staff see Staff Role + Language, students see Rank + Language */}
                 <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#086288] dark:text-[#97D7FF]">
                   <span>
-                    Seviye {activeDisplayRank.level}: {activeDisplayRank.name}
+                    {isStaffMember
+                      ? "Eğitmen & Yönetim Hesabı"
+                      : `Seviye ${rankProgress.current.level}: ${rankProgress.current.name}`}
                   </span>
                   <span>·</span>
                   <span className="inline-flex items-center gap-1">
@@ -184,9 +181,11 @@ export default function ProfilePage() {
                       {r}
                     </Badge>
                   ))}
-                  <Badge variant="success">
-                    {user.currentLevel} → {user.targetLevel}
-                  </Badge>
+                  {!isStaffMember ? (
+                    <Badge variant="success">
+                      {user.currentLevel} → {user.targetLevel}
+                    </Badge>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -208,7 +207,7 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          {/* Quick Stats Row */}
+          {/* Quick Stats Row (no XP bar in profile) */}
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#F4F9FD] p-3.5 dark:border-[#97D7FF]/12 dark:bg-[#03141E]/80">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-[#97D7FF]">
@@ -240,24 +239,22 @@ export default function ProfilePage() {
             <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#FFEFC4]/55 p-3.5 dark:border-[#FFEFC4]/25 dark:bg-[#FFEFC4]/10">
               <div className="flex items-center gap-2 text-xs font-medium text-[#086288] dark:text-[#FFEFC4]">
                 <Award className="h-4 w-4" />
-                Ort. Doğruluk · XP
+                Ort. Doğruluk
               </div>
               <p className="mt-1 text-xl font-black text-[#086288] dark:text-[#FFEFC4]">
-                %{avgAccuracy} · {user.xpPoints} XP
+                %{avgAccuracy}
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Interactive 10-Level Rank Roadmap & Visual Preview */}
-      <Card className="p-5 sm:p-6">
-        <RankShowcaseGrid
-          xpPoints={user.xpPoints}
-          previewTier={previewTier}
-          onPreviewTier={setPreviewTier}
-        />
-      </Card>
+      {/* Automatic 10-Level Rank Roadmap (Students only) */}
+      {!isStaffMember ? (
+        <Card className="p-5 sm:p-6">
+          <RankShowcaseGrid xpPoints={user.xpPoints} />
+        </Card>
+      ) : null}
 
       {/* Goals Summary, Attended Events & Freeze / Destroy Controls */}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -287,10 +284,12 @@ export default function ProfilePage() {
               <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#FFEFC4]/55 p-3.5 dark:border-[#FFEFC4]/25 dark:bg-[#FFEFC4]/10">
                 <p className="flex items-center gap-1 text-[11px] font-bold uppercase text-[#086288] dark:text-[#FFEFC4]">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Aktif Rütbe Avantajın ({rankProgress.current.name})
+                  {isStaffMember ? "Kadro Yetki Durumu" : `Aktif Rütbe Avantajın (${rankProgress.current.name})`}
                 </p>
                 <p className="mt-1 text-xs font-semibold text-[#062B3D] dark:text-[#FFEFC4]">
-                  {rankProgress.current.perk}
+                  {isStaffMember
+                    ? "Eğitmen & yönetici hesaplarında öğrenci rütbe seviyesi bulunmaz; öğrencilere yönetim ve öğretmen panelinden XP verebilirsiniz."
+                    : rankProgress.current.perk}
                 </p>
               </div>
             </div>

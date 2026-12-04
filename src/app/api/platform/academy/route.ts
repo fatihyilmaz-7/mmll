@@ -139,7 +139,7 @@ export async function POST(req: NextRequest) {
     );
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-    const bonusXp = 40;
+    const bonusXp = 750;
     await db
       .from("users")
       .update({ xp_points: (user.xpPoints || 0) + bonusXp })
@@ -159,7 +159,7 @@ export async function POST(req: NextRequest) {
       .update({
         current_level: d.determinedLevel,
         target_level: d.recommendedTarget,
-        xp_points: (user.xpPoints || 0) + 100,
+        xp_points: (user.xpPoints || 0) + 1_500,
       })
       .eq("id", user.id);
 

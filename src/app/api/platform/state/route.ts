@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isExemptFromStudentRank } from "@/lib/ranks";
 import {
   getDbClient,
   getScopedStudentIds,
@@ -53,7 +54,9 @@ export async function GET() {
   ] = await Promise.all([
     db
       .from("users")
-      .select("id, email, display_name, avatar_url, target_level, current_level, status, last_seen_at")
+      .select(
+        "id, email, display_name, avatar_url, target_level, current_level, xp_points, streak_days, status, last_seen_at"
+      )
       .eq("status", "active")
       .order("display_name", { ascending: true }),
     db.from("user_roles").select("user_id, role"),
@@ -118,6 +121,8 @@ export async function GET() {
       avatarUrl: string | null;
       targetLevel: string;
       currentLevel: string;
+      xpPoints: number;
+      streakDays: number;
       isOnline: boolean;
       lastSeenAt: string;
     }
@@ -135,6 +140,8 @@ export async function GET() {
       avatarUrl: r.avatar_url ? String(r.avatar_url) : null,
       targetLevel: String(r.target_level || "B1"),
       currentLevel: String(r.current_level || "A2"),
+      xpPoints: Number(r.xp_points || 0),
+      streakDays: Number(r.streak_days || 1),
       isOnline: id === user.id || isRecentlyOnline(lastSeenAt),
       lastSeenAt,
     });
@@ -142,7 +149,7 @@ export async function GET() {
 
   const teachers = Array.from(userMap.values()).filter((u) => u.roles.includes("TEACHER"));
   const visibleStudents = Array.from(userMap.values()).filter(
-    (u) => u.roles.includes("STUDENT") && scopedSet.has(u.id)
+    (u) => !isExemptFromStudentRank(u.roles) && scopedSet.has(u.id)
   );
 
   // Teacher permissions

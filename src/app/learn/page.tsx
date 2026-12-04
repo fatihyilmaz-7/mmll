@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, Input, Modal, useToast } from "@/components/ui";
 import { usePlatform } from "@/lib/platform/platform-context";
+import { formatXp, isExemptFromStudentRank } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
 
 type CefrLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
@@ -376,8 +377,14 @@ export default function LearnAcademyPage() {
           </h1>
           <p className="mt-1 text-xs text-[#97D7FF]">
             Mevcut Seviye: <strong className="text-[#FFEFC4]">{data.user.currentLevel}</strong> · Hedef:{" "}
-            <strong className="text-[#FFEFC4]">{data.user.targetLevel}</strong> · Toplam XP:{" "}
-            <strong className="text-[#FFEFC4]">{data.user.xpPoints} XP</strong>
+            <strong className="text-[#FFEFC4]">{data.user.targetLevel}</strong>
+            {!isExemptFromStudentRank(data.user.roles) ? (
+              <>
+                {" "}
+                · Toplam XP:{" "}
+                <strong className="text-[#FFEFC4]">{formatXp(data.user.xpPoints)} XP</strong>
+              </>
+            ) : null}
           </p>
         </div>
 

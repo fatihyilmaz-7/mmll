@@ -172,6 +172,8 @@ export interface PersonSummaryDTO {
   avatarUrl: string | null;
   targetLevel: string;
   currentLevel?: string;
+  xpPoints?: number;
+  streakDays?: number;
   isOnline: boolean;
   lastSeenAt: string;
 }

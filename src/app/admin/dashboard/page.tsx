@@ -15,7 +15,9 @@ import {
   Search,
   Shield,
   Sliders,
+  Sparkles,
   Trash2,
+  Trophy,
   Users,
 } from "lucide-react";
 import {
@@ -37,6 +39,9 @@ import {
   type EventDTO,
   type PlatformRole,
 } from "@/lib/platform/platform-context";
+import { formatXp, getRankProgress, isExemptFromStudentRank } from "@/lib/ranks";
+import { RankCrestSvg } from "@/components/profile/rank-system";
+import { StudentXpModal, type XpTargetStudent } from "@/components/staff/student-xp-modal";
 import { cn } from "@/lib/utils";
 
 interface AdminUserRow {
@@ -137,6 +142,8 @@ export default function AdminDashboardPage() {
   const [permDrafts, setPermDrafts] = React.useState<Record<string, TeacherPermRow>>({});
   const [savingTeacherId, setSavingTeacherId] = React.useState<string | null>(null);
   const [updatingRoleUserId, setUpdatingRoleUserId] = React.useState<string | null>(null);
+  const [xpModalTarget, setXpModalTarget] = React.useState<XpTargetStudent | null>(null);
+  const [quickBoostingUserId, setQuickBoostingUserId] = React.useState<string | null>(null);
 
   // SuperAdmin Event CRUD controls
   const [createEventOpen, setCreateEventOpen] = React.useState(false);
@@ -175,9 +182,17 @@ export default function AdminDashboardPage() {
 
   const handleToggleRole = async (target: AdminUserRow, role: PlatformRole) => {
     const exists = target.roles.includes(role);
-    const nextRoles = exists
-      ? target.roles.filter((r) => r !== role)
-      : [...target.roles, role];
+    let nextRoles: PlatformRole[];
+    if (role === "STUDENT") {
+      // Setting back to pure student removes staff privileges so student rank applies cleanly
+      nextRoles = exists && target.roles.length > 1 ? target.roles.filter((r) => r !== "STUDENT") : ["STUDENT"];
+    } else if (exists) {
+      nextRoles = target.roles.filter((r) => r !== role);
+    } else {
+      // Promoting a pure student to TEACHER or SUPER_ADMIN drops STUDENT automatically
+      nextRoles = [...target.roles.filter((r) => r !== "STUDENT"), role];
+    }
+
     if (nextRoles.length === 0) {
       addToast("Kullanıcının en az bir rolü olmalıdır.", "error");
       return;
@@ -204,6 +219,32 @@ export default function AdminDashboardPage() {
       await refreshPlatform();
     } finally {
       setUpdatingRoleUserId(null);
+    }
+  };
+
+  const handleQuickAwardXp = async (target: AdminUserRow, amount: number) => {
+    setQuickBoostingUserId(target.id);
+    try {
+      const res = await fetch("/api/platform/xp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "award_xp",
+          targetUserId: target.id,
+          amount,
+          note: "Yönetim ek puan ödülü",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        addToast(json.error || "XP verilemedi.", "error");
+        return;
+      }
+      addToast(`${target.name} kullanıcısına +${formatXp(amount)} XP eklendi!`, "success");
+      await fetchAdmin();
+      await refreshPlatform();
+    } finally {
+      setQuickBoostingUserId(null);
     }
   };
 
@@ -616,72 +657,121 @@ export default function AdminDashboardPage() {
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
                   <th className="py-2.5 pr-3">Kullanıcı</th>
                   <th className="px-3 py-2.5">Durum</th>
-                  <th className="px-3 py-2.5">Roller (Çoklu Seçim)</th>
-                  <th className="px-3 py-2.5">CEFR / XP</th>
+                  <th className="px-3 py-2.5">Rol Atama (Öğretmen / SuperAdmin)</th>
+                  <th className="px-3 py-2.5">Rütbe & XP / Seviye Atlat</th>
                   <th className="pl-3 py-2.5 text-right">Hareket Logu</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {filteredUsers.map((u) => (
-                  <tr key={u.id}>
-                    <td className="py-3 pr-3">
-                      <p className="font-semibold text-slate-900 dark:text-white">{u.name}</p>
-                      <p className="text-xs text-slate-500">{u.email}</p>
-                    </td>
-                    <td className="px-3 py-3">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                          u.isOnline
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                            : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                        )}
-                      >
+                {filteredUsers.map((u) => {
+                  const isStaffUser = isExemptFromStudentRank(u.roles);
+                  const studentRank = getRankProgress(u.xpPoints);
+                  return (
+                    <tr key={u.id}>
+                      <td className="py-3 pr-3">
+                        <p className="font-semibold text-slate-900 dark:text-white">{u.name}</p>
+                        <p className="text-xs text-slate-500">{u.email}</p>
+                      </td>
+                      <td className="px-3 py-3">
                         <span
                           className={cn(
-                            "h-2 w-2 rounded-full",
-                            u.isOnline ? "bg-emerald-500" : "bg-slate-400"
+                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                            u.isOnline
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                              : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                           )}
-                        />
-                        {u.isOnline ? "Çevrimiçi" : "Çevrimdışı"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        {(["STUDENT", "TEACHER", "SUPER_ADMIN"] as PlatformRole[]).map((role) => {
-                          const active = u.roles.includes(role);
-                          return (
+                        >
+                          <span
+                            className={cn(
+                              "h-2 w-2 rounded-full",
+                              u.isOnline ? "bg-emerald-500" : "bg-slate-400"
+                            )}
+                          />
+                          {u.isOnline ? "Çevrimiçi" : "Çevrimdışı"}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {(["STUDENT", "TEACHER", "SUPER_ADMIN"] as PlatformRole[]).map((role) => {
+                            const active = u.roles.includes(role);
+                            const roleText =
+                              role === "STUDENT"
+                                ? "Öğrenci"
+                                : role === "TEACHER"
+                                  ? "Teacher"
+                                  : "SuperAdmin";
+                            return (
+                              <button
+                                key={role}
+                                type="button"
+                                disabled={updatingRoleUserId === u.id}
+                                onClick={() => void handleToggleRole(u, role)}
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition",
+                                  active
+                                    ? role === "SUPER_ADMIN"
+                                      ? "border-rose-600 bg-rose-600 text-white"
+                                      : role === "TEACHER"
+                                        ? "border-[#086288] bg-[#086288] text-[#FFEFC4]"
+                                        : "border-emerald-600 bg-emerald-600 text-white"
+                                    : "border-slate-200 bg-white text-slate-500 hover:border-[#4D8DBA] dark:border-slate-700 dark:bg-slate-900"
+                                )}
+                              >
+                                {active && <Check className="h-3 w-3" />}
+                                {roleText}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3">
+                        {isStaffUser ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-[#97D7FF]">
+                            <Shield className="h-3 w-3" />
+                            Eğitmen / Yönetim (Seviyesiz)
+                          </span>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#4D8DBA]/25 bg-[#F4F9FD] px-2.5 py-1 text-[11px] font-bold text-[#086288] dark:border-[#97D7FF]/20 dark:bg-[#051F2E] dark:text-[#FFEFC4]">
+                              <RankCrestSvg rank={studentRank.current} size={15} />
+                              {studentRank.current.level}. {studentRank.current.shortName} ·{" "}
+                              {formatXp(u.xpPoints)} XP
+                            </span>
                             <button
-                              key={role}
                               type="button"
-                              disabled={updatingRoleUserId === u.id}
-                              onClick={() => void handleToggleRole(u, role)}
-                              className={cn(
-                                "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition",
-                                active
-                                  ? "border-primary-500 bg-primary-600 text-white"
-                                  : "border-slate-200 bg-white text-slate-500 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900"
-                              )}
+                              disabled={quickBoostingUserId === u.id}
+                              onClick={() => void handleQuickAwardXp(u, 2500)}
+                              className="rounded-lg bg-[#FFEFC4] px-2 py-1 text-[11px] font-extrabold text-[#086288] transition hover:bg-[#FDE08D] disabled:opacity-50"
                             >
-                              {active && <Check className="h-3 w-3" />}
-                              {role}
+                              +2.500 XP
                             </button>
-                          );
-                        })}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3">
-                      <Badge variant="outline">
-                        {u.currentLevel} → {u.targetLevel} · {u.xpPoints} XP
-                      </Badge>
-                    </td>
-                    <td className="pl-3 py-3 text-right">
-                      <Button size="sm" variant="outline" onClick={() => setInspectUser(u)}>
-                        Logları Gör
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setXpModalTarget({
+                                  id: u.id,
+                                  name: u.name,
+                                  xpPoints: u.xpPoints,
+                                  currentLevel: u.currentLevel,
+                                  targetLevel: u.targetLevel,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#086288] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#064E6D]"
+                            >
+                              <Trophy className="h-3 w-3 text-[#FFEFC4]" />
+                              XP / Seviye Atlat
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                      <td className="pl-3 py-3 text-right">
+                        <Button size="sm" variant="outline" onClick={() => setInspectUser(u)}>
+                          Logları Gör
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -917,6 +1007,15 @@ export default function AdminDashboardPage() {
         editEvent={editingEvent}
         onClose={() => setEditingEvent(null)}
         onSaved={() => void fetchAdmin()}
+      />
+
+      <StudentXpModal
+        target={xpModalTarget}
+        onClose={() => setXpModalTarget(null)}
+        onSuccess={async () => {
+          await fetchAdmin();
+          await refreshPlatform();
+        }}
       />
     </div>
   );
