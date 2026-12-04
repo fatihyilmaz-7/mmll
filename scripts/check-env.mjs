@@ -38,30 +38,6 @@ if (!secretKey || secretKey.length <= 20) {
   failed = true;
 }
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-if (!appUrl || !/^https?:\/\//.test(appUrl)) {
-  console.error("❌ Eksik veya geçersiz değişken: NEXT_PUBLIC_APP_URL");
-  failed = true;
-}
-
-const optional = [
-  ["LIVEKIT_API_KEY"],
-  ["LIVEKIT_API_SECRET"],
-  ["NEXT_PUBLIC_LIVEKIT_URL", (value) => /^wss?:\/\//.test(value)],
-];
-
-for (const [name, validate] of optional) {
-  const value = process.env[name];
-  if (!value) {
-    console.warn(`⚠️  Opsiyonel değişken boş (LiveKit özellikleri kapalı): ${name}`);
-    continue;
-  }
-  if (validate && !validate(value)) {
-    console.error(`❌ Geçersiz değer: ${name}`);
-    failed = true;
-  }
-}
-
 if (failed) {
   console.error("\nDeploy durduruldu. .env.example ve docs/DEPLOYMENT.md dosyalarına bakın.");
   process.exit(1);

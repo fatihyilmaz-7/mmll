@@ -40,8 +40,10 @@ export async function POST(req: NextRequest) {
 
   const { email } = parsed.data;
 
+  const origin = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
+
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/auth/reset-password`,
+    redirectTo: `${origin}/auth/reset-password`,
   });
 
   // Kullanıcı varlığına dair bilgi sızmasını önlemek için her durumda 200 döneriz.
