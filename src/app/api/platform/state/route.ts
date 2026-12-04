@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isExemptFromStudentRank } from "@/lib/ranks";
+import { parseEventDescMeta, parseRoomTopicMeta } from "@/lib/supabase/room-meta";
 import {
   getDbClient,
   getScopedStudentIds,
@@ -286,13 +287,19 @@ export async function GET() {
             }))
         : [];
 
+      const parsedRoom = parseRoomTopicMeta(
+        String(room.topic || ""),
+        room.meeting_url,
+        room.meeting_passcode
+      );
+
       return {
         id,
         title: String(room.title),
-        topic: String(room.topic),
+        topic: parsedRoom.topic,
         level: String(room.level || "B1"),
-        meetingUrl: room.meeting_url ? String(room.meeting_url) : null,
-        meetingPasscode: room.meeting_passcode ? String(room.meeting_passcode) : null,
+        meetingUrl: parsedRoom.meetingUrl,
+        meetingPasscode: parsedRoom.meetingPasscode,
         createdBy: String(room.created_by || ""),
         isRecordingActive: Boolean(room.is_recording_active),
         activeCount: members.length,
@@ -350,14 +357,19 @@ export async function GET() {
           String(a.event_id) === id && String(a.user_id) === user.id
       );
 
+      const parsedEvtDesc = parseEventDescMeta(
+        String(e.description || ""),
+        e.meeting_passcode
+      );
+
       return {
         id,
         title: String(e.title),
-        description: String(e.description || ""),
+        description: parsedEvtDesc.description,
         topic: topicVal,
         delivery: deliveryVal,
         targetLink: targetLinkVal,
-        meetingPasscode: e.meeting_passcode ? String(e.meeting_passcode) : null,
+        meetingPasscode: parsedEvtDesc.meetingPasscode,
         coverImageUrl: e.cover_image_url ? String(e.cover_image_url) : null,
         startsAt: String(e.starts_at),
         status: String(e.status || "scheduled"),

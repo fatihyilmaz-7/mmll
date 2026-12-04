@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { parseEventDescMeta } from "@/lib/supabase/room-meta";
 import {
   getDbClient,
   getSessionPlatformUser,
@@ -128,32 +129,36 @@ export async function GET() {
     created_at: String(sr.created_at),
   }));
 
-  const events = (eventsRes.data || []).map((e: Record<string, unknown>) => ({
-    id: String(e.id),
-    title: String(e.title),
-    description: String(e.description || ""),
-    topic: String(e.topic || e.topic_type || "LESSON"),
-    delivery: String(e.delivery || e.link_kind || "GOOGLE_MEET"),
-    targetLink: String(e.target_link || e.link_target || ""),
-    coverImageUrl: e.cover_image_url ? String(e.cover_image_url) : null,
-    startsAt: String(e.starts_at),
-    status: String(e.status || "scheduled"),
-    createdBy: String(e.created_by || ""),
-    creatorName: userNameMap.get(String(e.created_by || "")) || "Eğitmen",
-    audienceScope: String(e.audience_scope || "ALL"),
-    audienceClassId: e.audience_class_id ? String(e.audience_class_id) : null,
-    audienceGroupId: e.audience_group_id ? String(e.audience_group_id) : null,
-    audienceStudentIds: Array.isArray(e.audience_student_ids)
-      ? (e.audience_student_ids as string[]).map(String)
-      : [],
-    homework: e.homework_title
-      ? {
-          title: String(e.homework_title),
-          pdfUrl: e.homework_pdf_url ? String(e.homework_pdf_url) : null,
-          pdfName: e.homework_pdf_name ? String(e.homework_pdf_name) : null,
-        }
-      : null,
-  }));
+  const events = (eventsRes.data || []).map((e: Record<string, unknown>) => {
+    const parsedDesc = parseEventDescMeta(String(e.description || ""), e.meeting_passcode);
+    return {
+      id: String(e.id),
+      title: String(e.title),
+      description: parsedDesc.description,
+      topic: String(e.topic || e.topic_type || "LESSON"),
+      delivery: String(e.delivery || e.link_kind || "GOOGLE_MEET"),
+      targetLink: String(e.target_link || e.link_target || ""),
+      meetingPasscode: parsedDesc.meetingPasscode,
+      coverImageUrl: e.cover_image_url ? String(e.cover_image_url) : null,
+      startsAt: String(e.starts_at),
+      status: String(e.status || "scheduled"),
+      createdBy: String(e.created_by || ""),
+      creatorName: userNameMap.get(String(e.created_by || "")) || "Eğitmen",
+      audienceScope: String(e.audience_scope || "ALL"),
+      audienceClassId: e.audience_class_id ? String(e.audience_class_id) : null,
+      audienceGroupId: e.audience_group_id ? String(e.audience_group_id) : null,
+      audienceStudentIds: Array.isArray(e.audience_student_ids)
+        ? (e.audience_student_ids as string[]).map(String)
+        : [],
+      homework: e.homework_title
+        ? {
+            title: String(e.homework_title),
+            pdfUrl: e.homework_pdf_url ? String(e.homework_pdf_url) : null,
+            pdfName: e.homework_pdf_name ? String(e.homework_pdf_name) : null,
+          }
+        : null,
+    };
+  });
 
   const logs = (logsRes.data || []).map((l: Record<string, unknown>) => ({
     id: String(l.id),

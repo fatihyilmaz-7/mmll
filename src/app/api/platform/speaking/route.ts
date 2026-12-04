@@ -1,5 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { formatXp, isExemptFromStudentRank } from "@/lib/ranks";
+import {
+  encodeRoomTopicMeta,
+  isMissingColumnError,
+  parseRoomTopicMeta,
+} from "@/lib/supabase/room-meta";
 import {
   getDbClient,
   getSessionPlatformUser,
@@ -111,12 +117,43 @@ export async function POST(req: NextRequest) {
     );
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
+    let awardedXp = 0;
+    let newXp = user.xpPoints || 0;
+
+    // Reward student XP once per room joined
+    if (!isExemptFromStudentRank(user.roles)) {
+      const { data: priorReward } = await db
+        .from("activity_logs")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("event_type", "SPEAKING_XP_AWARDED")
+        .ilike("details", `%(${d.roomId})%`)
+        .limit(1);
+
+      if (!priorReward || priorReward.length === 0) {
+        awardedXp = 1_000;
+        const { data: curUser } = await db
+          .from("users")
+          .select("xp_points")
+          .eq("id", user.id)
+          .maybeSingle();
+        newXp = Math.max(0, Number(curUser?.xp_points ?? user.xpPoints ?? 0)) + awardedXp;
+
+        await db.from("users").update({ xp_points: newXp }).eq("id", user.id);
+        await logPlatformActivity({
+          user,
+          eventType: "SPEAKING_XP_AWARDED",
+          details: `Speaking Club odasına katılarak +${formatXp(awardedXp)} XP kazandı (${d.roomId})`,
+        });
+      }
+    }
+
     await logPlatformActivity({
       user,
       eventType: "SPEAKING_JOINED",
       details: `Speaking Club odasına katıldı (${d.roomId})`,
     });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, awardedXp, newXp });
   }
 
   if (d.action === "leave") {
@@ -171,24 +208,31 @@ export async function POST(req: NextRequest) {
     if (urlCheck.value !== null) payload.meeting_url = urlCheck.value;
     if (passcode !== null) payload.meeting_passcode = passcode;
 
-    const { data: room, error } = await db
+    let insertResult = await db
       .from("speaking_rooms")
       .insert(payload)
       .select("id")
       .single();
 
-    if (error) {
-      const msg = String(error.message || "");
-      if (msg.includes("meeting_url") || msg.includes("meeting_passcode")) {
-        return NextResponse.json(
-          {
-            error:
-              "Veritabanı sütunu eksik: Lütfen langroom_supabase_schema.sql içindeki speaking_rooms ALTER TABLE komutlarını Supabase SQL Editor'da çalıştırın.",
-          },
-          { status: 400 }
-        );
-      }
-      return NextResponse.json({ error: error.message }, { status: 400 });
+    if (insertResult.error && isMissingColumnError(String(insertResult.error.message || ""))) {
+      const fallbackPayload = {
+        title: d.title.trim(),
+        topic: encodeRoomTopicMeta(d.topic.trim(), urlCheck.value, passcode),
+        level: d.level,
+        created_by: user.id,
+        status: "open",
+        is_recording_active: false,
+      };
+      insertResult = await db
+        .from("speaking_rooms")
+        .insert(fallbackPayload)
+        .select("id")
+        .single();
+    }
+
+    const { data: room, error } = insertResult;
+    if (error || !room) {
+      return NextResponse.json({ error: error?.message || "Oda açılamadı." }, { status: 400 });
     }
 
     await db.from("speaking_room_members").upsert({
@@ -208,7 +252,7 @@ export async function POST(req: NextRequest) {
   if (d.action === "update_room") {
     const { data: room } = await db
       .from("speaking_rooms")
-      .select("id, title, created_by")
+      .select("*")
       .eq("id", d.roomId)
       .maybeSingle();
     if (!room) return NextResponse.json({ error: "Oda bulunamadı." }, { status: 404 });
@@ -220,9 +264,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const existingParsed = parseRoomTopicMeta(
+      String(room.topic || ""),
+      room.meeting_url,
+      room.meeting_passcode
+    );
+
+    let nextMeetingUrl = existingParsed.meetingUrl;
+    let nextPasscode = existingParsed.meetingPasscode;
+    const cleanTopic = d.topic !== undefined ? d.topic.trim() : existingParsed.topic;
+
     const updates: Record<string, unknown> = {};
     if (d.title !== undefined) updates.title = d.title.trim();
-    if (d.topic !== undefined) updates.topic = d.topic.trim();
+    if (d.topic !== undefined) updates.topic = cleanTopic;
     if (d.level !== undefined) updates.level = d.level;
     if (d.meetingUrl !== undefined) {
       const urlCheck = sanitizeMeetingUrl(d.meetingUrl);
@@ -232,28 +286,34 @@ export async function POST(req: NextRequest) {
           { status: 422 }
         );
       }
+      nextMeetingUrl = urlCheck.value;
       updates.meeting_url = urlCheck.value;
     }
     if (d.meetingPasscode !== undefined) {
-      updates.meeting_passcode = normalizePasscode(d.meetingPasscode);
+      nextPasscode = normalizePasscode(d.meetingPasscode);
+      updates.meeting_passcode = nextPasscode;
     }
 
-    const { error } = await db
+    let { error } = await db
       .from("speaking_rooms")
       .update(updates)
       .eq("id", d.roomId);
 
+    if (error && isMissingColumnError(String(error.message || ""))) {
+      const fallbackUpdates: Record<string, unknown> = {
+        topic: encodeRoomTopicMeta(cleanTopic, nextMeetingUrl, nextPasscode),
+      };
+      if (d.title !== undefined) fallbackUpdates.title = d.title.trim();
+      if (d.level !== undefined) fallbackUpdates.level = d.level;
+
+      const retry = await db
+        .from("speaking_rooms")
+        .update(fallbackUpdates)
+        .eq("id", d.roomId);
+      error = retry.error;
+    }
+
     if (error) {
-      const msg = String(error.message || "");
-      if (msg.includes("meeting_url") || msg.includes("meeting_passcode")) {
-        return NextResponse.json(
-          {
-            error:
-              "Veritabanı sütunu eksik: Lütfen speaking_rooms tablosuna meeting_url ve meeting_passcode ekleyen SQL'i Supabase'de çalıştırın.",
-          },
-          { status: 400 }
-        );
-      }
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 

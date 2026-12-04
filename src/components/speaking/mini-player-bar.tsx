@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { ExternalLink, Maximize2, Mic, MicOff, PhoneOff, Radio } from "lucide-react";
+import { ExternalLink, Maximize2, PhoneOff, Radio } from "lucide-react";
 import { usePlatform } from "@/lib/platform/platform-context";
-import { cn } from "@/lib/utils";
 
 export function MiniPlayerBar() {
   const { data, speakingSheetOpen, setSpeakingSheetOpen, refresh } = usePlatform();
@@ -12,17 +11,6 @@ export function MiniPlayerBar() {
 
   const activeRoom = data.speakingRooms.find((r) => r.id === data.activeSpeakingRoomId);
   if (!activeRoom) return null;
-
-  const isMuted = data.myMicMuted;
-
-  const toggleMic = async () => {
-    await fetch("/api/platform/speaking", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "toggle_mute", roomId: activeRoom.id, isMuted: !isMuted }),
-    });
-    await refresh();
-  };
 
   const leave = async () => {
     await fetch("/api/platform/speaking", {
@@ -68,17 +56,6 @@ export function MiniPlayerBar() {
               <ExternalLink className="h-3.5 w-3.5" />
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={() => void toggleMic()}
-            aria-label={isMuted ? "Mikrofonu Aç" : "Mikrofonu Kapat"}
-            className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-full transition",
-              isMuted ? "bg-rose-600 text-white" : "bg-[#4D8DBA] text-[#FFEFC4]"
-            )}
-          >
-            {isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-          </button>
           <button
             type="button"
             onClick={() => setSpeakingSheetOpen(true)}

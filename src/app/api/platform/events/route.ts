@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { isExemptFromStudentRank } from "@/lib/ranks";
+import {
+  encodeEventDescMeta,
+  isMissingColumnError,
+} from "@/lib/supabase/room-meta";
 import {
   getDbClient,
   getSessionPlatformUser,
@@ -212,21 +217,26 @@ export async function POST(req: NextRequest) {
     };
     if (passcode) insertPayload.meeting_passcode = passcode;
 
-    const { data: created, error } = await db
+    let createRes = await db
       .from("events")
       .insert(insertPayload)
       .select("id")
       .single();
 
-    if (error) {
-      const msg = String(error.message || "");
-      if (msg.includes("meeting_passcode")) {
-        return NextResponse.json(
-          { error: "Veritabanı sütunu eksik: lütfen events tablosuna meeting_passcode ekleyen SQL komutunu Supabase SQL Editor'da çalıştırın." },
-          { status: 400 }
-        );
-      }
-      return NextResponse.json({ error: error.message }, { status: 400 });
+    if (createRes.error && isMissingColumnError(String(createRes.error.message || ""))) {
+      const fallbackPayload = { ...insertPayload };
+      delete fallbackPayload.meeting_passcode;
+      fallbackPayload.description = encodeEventDescMeta(data.description.trim(), passcode);
+      createRes = await db
+        .from("events")
+        .insert(fallbackPayload)
+        .select("id")
+        .single();
+    }
+
+    const { data: created, error } = createRes;
+    if (error || !created) {
+      return NextResponse.json({ error: error?.message || "Etkinlik oluşturulamadı." }, { status: 400 });
     }
 
     await logPlatformActivity({
@@ -294,19 +304,25 @@ export async function POST(req: NextRequest) {
       if (passcode !== null) updatePayload.meeting_passcode = passcode;
     }
 
-    const { error } = await db
+    let { error } = await db
       .from("events")
       .update(updatePayload)
       .eq("id", data.eventId);
 
-    if (error) {
-      const msg = String(error.message || "");
-      if (msg.includes("meeting_passcode")) {
-        return NextResponse.json(
-          { error: "Veritabanı sütunu eksik: lütfen events tablosuna meeting_passcode ekleyen SQL komutunu çalıştırın." },
-          { status: 400 }
-        );
+    if (error && isMissingColumnError(String(error.message || ""))) {
+      const fallbackUpdate = { ...updatePayload };
+      delete fallbackUpdate.meeting_passcode;
+      if (data.meetingPasscode !== undefined) {
+        fallbackUpdate.description = encodeEventDescMeta(data.description.trim(), passcode);
       }
+      const retry = await db
+        .from("events")
+        .update(fallbackUpdate)
+        .eq("id", data.eventId);
+      error = retry.error;
+    }
+
+    if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
@@ -384,6 +400,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Bu etkinliğe katılma yetkiniz bulunmuyor." }, { status: 403 });
     }
 
+    const { data: existingJoin } = await db
+      .from("event_attendances")
+      .select("event_id")
+      .eq("event_id", data.eventId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
     await db.from("event_attendances").upsert(
       {
         event_id: data.eventId,
@@ -393,12 +416,24 @@ export async function POST(req: NextRequest) {
       { onConflict: "event_id,user_id" }
     );
 
+    let awardedXp = 0;
+    if (!existingJoin && !isExemptFromStudentRank(user.roles)) {
+      awardedXp = 1_000;
+      const { data: curUser } = await db
+        .from("users")
+        .select("xp_points")
+        .eq("id", user.id)
+        .maybeSingle();
+      const newXp = Math.max(0, Number(curUser?.xp_points ?? user.xpPoints ?? 0)) + awardedXp;
+      await db.from("users").update({ xp_points: newXp }).eq("id", user.id);
+    }
+
     await logPlatformActivity({
       user,
       eventType: "EVENT_JOINED",
-      details: `${evt.title} etkinliğine katıldı`,
+      details: `${evt.title} etkinliğine katıldı${awardedXp ? ` (+${awardedXp} XP)` : ""}`,
     });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, awardedXp });
   }
 
   if (data.action === "attach_homework") {

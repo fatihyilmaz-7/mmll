@@ -8,14 +8,11 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Copy,
   ExternalLink,
   KeyRound,
   Link2,
   LogOut,
   MessageSquareQuote,
-  Mic,
-  MicOff,
   Pencil,
   Plus,
   Radio,
@@ -28,6 +25,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, Input, PasscodeCopyBox, detectMeetingProvider, useToast } from "@/components/ui";
 import { usePlatform } from "@/lib/platform/platform-context";
+import { formatXp } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
 
 const SPAM_REASONS = [
@@ -164,7 +162,6 @@ export function SpeakingClubSheet() {
     speakingSheetOpen,
     setSpeakingSheetOpen,
     preJoinMicMuted,
-    setPreJoinMicMuted,
     refresh,
     isStaff,
     isSuperAdmin,
@@ -204,9 +201,8 @@ export function SpeakingClubSheet() {
 
   if (!speakingSheetOpen || !data) return null;
 
-  const { speakingRooms, activeSpeakingRoomId, myMicMuted } = data;
+  const { speakingRooms, activeSpeakingRoomId } = data;
   const activeRoom = speakingRooms.find((r) => r.id === activeSpeakingRoomId) || null;
-  const effectiveMuted = activeRoom ? myMicMuted : preJoinMicMuted;
 
   const toggleSpeechCoach = () => {
     if (coachActive) {
@@ -254,12 +250,20 @@ export function SpeakingClubSheet() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "join", roomId, isMuted: preJoinMicMuted }),
       });
+      const json = await res.json().catch(() => ({}));
       if (res.ok) {
-        if (!silent) addToast("Speaking Club odasına katıldın!", "success");
+        const xpAwarded = Number(json.awardedXp || 0);
+        if (xpAwarded > 0) {
+          addToast(
+            `Speaking Club odasına katıldın! Seviyen için +${formatXp(xpAwarded)} XP kazandın!`,
+            "success"
+          );
+        } else if (!silent) {
+          addToast("Speaking Club odasına katıldın!", "success");
+        }
         await refresh();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        if (!silent) addToast(err.error || "Odaya katılınamadı.", "error");
+      } else if (!silent) {
+        addToast(json.error || "Odaya katılınamadı.", "error");
       }
     } finally {
       setBusy(false);
@@ -307,20 +311,6 @@ export function SpeakingClubSheet() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleToggleMic = async () => {
-    if (!activeRoom) {
-      setPreJoinMicMuted(!preJoinMicMuted);
-      return;
-    }
-    const nextMuted = !myMicMuted;
-    await fetch("/api/platform/speaking", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "toggle_mute", roomId: activeRoom.id, isMuted: nextMuted }),
-    });
-    await refresh();
   };
 
   const handleReportSpam = async () => {
@@ -492,7 +482,7 @@ export function SpeakingClubSheet() {
         </div>
 
         {/* Scrollable Sheet Body */}
-        <div className="mx-auto w-full max-w-4xl flex-1 space-y-3 overflow-y-auto px-4 py-4 pb-28">
+        <div className="mx-auto w-full max-w-4xl flex-1 space-y-3 overflow-y-auto px-4 py-4 pb-8">
           {/* Teacher Create Room Form */}
           {creatingRoom && isStaff ? (
             <form
@@ -569,7 +559,7 @@ export function SpeakingClubSheet() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#086288] dark:text-[#FFEFC4]">
-                    Şu an odadasın · {myMicMuted ? "Mikrofon Kapalı" : "Mikrofon Açık (Konuşuyor)"}
+                    Şu an odadasın · Canlı Oda Katılımı Aktif
                   </p>
                   <p className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
                     {activeRoom.title}
@@ -857,9 +847,6 @@ export function SpeakingClubSheet() {
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#4D8DBA]/30 bg-[#FFEFC4]/70 px-2.5 py-1 text-xs font-semibold text-[#062B3D] dark:border-[#97D7FF]/25 dark:bg-[#086288]/50 dark:text-[#FFEFC4]"
                               >
                                 {teacher.name}
-                                {!teacher.isMuted ? (
-                                  <Mic className="h-3 w-3 text-emerald-500" />
-                                ) : null}
                               </span>
                             ))
                           ) : (
@@ -976,29 +963,6 @@ export function SpeakingClubSheet() {
               );
             })
           )}
-        </div>
-
-        {/* CENTERED MICROPHONE FAB */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-50 flex flex-col items-center gap-1.5">
-          <span className="rounded-full bg-[#062B3D]/90 px-3 py-0.5 text-[10px] font-semibold text-[#FFEFC4] backdrop-blur">
-            {effectiveMuted
-              ? "Mikrofon Sessizde (Açmak için dokun)"
-              : "Mikrofon Açık (Sessize almak için dokun)"}
-          </span>
-          <button
-            type="button"
-            onClick={() => void handleToggleMic()}
-            aria-pressed={!effectiveMuted}
-            aria-label={effectiveMuted ? "Mikrofonu Aç" : "Mikrofonu Sessize Al"}
-            className={cn(
-              "pointer-events-auto flex h-16 w-16 items-center justify-center rounded-full shadow-2xl transition-all active:scale-95",
-              effectiveMuted
-                ? "bg-rose-600 text-white shadow-rose-600/40 ring-4 ring-rose-200 dark:ring-rose-950"
-                : "bg-[#086288] text-[#FFEFC4] shadow-[#086288]/50 ring-4 ring-[#97D7FF]"
-            )}
-          >
-            {effectiveMuted ? <MicOff className="h-7 w-7" /> : <Mic className="h-7 w-7" />}
-          </button>
         </div>
       </motion.div>
     </div>
