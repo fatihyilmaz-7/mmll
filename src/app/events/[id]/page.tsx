@@ -12,7 +12,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { Badge, Button, Card, CardContent, useToast } from "@/components/ui";
+import { Badge, Button, Card, CardContent, PasscodeCopyBox, detectMeetingProvider, useToast } from "@/components/ui";
 import { EventCreateModal } from "@/components/events/event-create-modal";
 import { usePlatform } from "@/lib/platform/platform-context";
 
@@ -51,37 +51,38 @@ export default function EventDetailPage() {
 
   const canManage = isSuperAdmin || evt.canManage;
 
-  const handleJoin = async () => {
-    await fetch("/api/platform/events", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "join", eventId: evt.id }),
-    }).catch(() => null);
-
+  const handleJoin = () => {
     if (evt.delivery === "GOOGLE_MEET") {
       window.open(evt.targetLink, "_blank", "noopener,noreferrer");
-      await refresh();
-      return;
     }
 
-    if (evt.delivery === "SPEAKING_ROOM") {
-      const roomId = evt.targetLink.startsWith("room:")
-        ? evt.targetLink.replace("room:", "")
-        : evt.targetLink || data.speakingRooms[0]?.id;
-      if (roomId) {
-        await fetch("/api/platform/speaking", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "join", roomId, isMuted: preJoinMicMuted }),
-        }).catch(() => null);
+    void (async () => {
+      await fetch("/api/platform/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "join", eventId: evt.id }),
+      }).catch(() => null);
+
+      if (evt.delivery === "SPEAKING_ROOM") {
+        const roomId = evt.targetLink.startsWith("room:")
+          ? evt.targetLink.replace("room:", "")
+          : evt.targetLink || data.speakingRooms[0]?.id;
+        if (roomId) {
+          await fetch("/api/platform/speaking", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "join", roomId, isMuted: preJoinMicMuted }),
+          }).catch(() => null);
+        }
+        await refresh();
+        setSpeakingSheetOpen(true);
+      } else if (evt.delivery !== "GOOGLE_MEET") {
+        await refresh();
+        router.push(`/games?play=${encodeURIComponent(evt.targetLink)}`);
+      } else {
+        void refresh();
       }
-      await refresh();
-      setSpeakingSheetOpen(true);
-      return;
-    }
-
-    await refresh();
-    router.push(`/games?play=${encodeURIComponent(evt.targetLink)}`);
+    })();
   };
 
   const handleDelete = async () => {
@@ -160,9 +161,15 @@ export default function EventDetailPage() {
             </div>
           ) : null}
 
-          <Button variant="primary" onClick={() => void handleJoin()}>
+          {evt.delivery === "GOOGLE_MEET" && evt.meetingPasscode ? (
+            <PasscodeCopyBox passcode={evt.meetingPasscode} label="Canlı ders şifresi / katılım kodu" />
+          ) : null}
+
+          <Button variant="primary" onClick={handleJoin}>
             <ExternalLink className="mr-1.5 h-4 w-4" />
-            Etkinliğe Katıl
+            {evt.delivery === "GOOGLE_MEET"
+              ? `${detectMeetingProvider(evt.targetLink)} ile Katıl`
+              : "Etkinliğe Katıl"}
           </Button>
         </CardContent>
       </Card>

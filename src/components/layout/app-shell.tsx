@@ -47,14 +47,14 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
         Ana içeriğe geç
       </a>
 
-      <div className="mx-auto flex min-h-screen w-full max-w-[1440px] gap-3 md:p-3">
+      <div className="flex min-h-screen w-full">
         <DesktopSidebar />
-        <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-6">
+        <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-6">
           <AppHeader />
           <PwaInstallPrompt />
           <main
             id="main-content"
-            className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-4 md:px-4 md:py-5"
+            className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-4 md:px-6 md:py-5"
           >
             <ErrorBoundary>{children}</ErrorBoundary>
           </main>

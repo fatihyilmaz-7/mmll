@@ -111,52 +111,56 @@ export function IncomingCallModal() {
     }
   };
 
-  const handleAnswer = async () => {
-    setResponding(true);
-    try {
-      await fetch("/api/platform/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "respond_call",
-          callId: visibleCall.id,
-          status: "answered",
-        }),
-      });
-      setDismissedId(visibleCall.id);
-      addToast(`${visibleCall.eventTitle} etkinliğine bağlanılıyor...`, "success");
-
-      if (visibleCall.delivery === "GOOGLE_MEET") {
-        window.open(visibleCall.targetLink, "_blank", "noopener,noreferrer");
-        await refresh();
-        return;
-      }
-
-      if (visibleCall.delivery === "SPEAKING_ROOM") {
-        const roomId = visibleCall.targetLink.startsWith("room:")
-          ? visibleCall.targetLink.replace("room:", "")
-          : data?.speakingRooms[0]?.id;
-        if (roomId) {
-          await fetch("/api/platform/speaking", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "join",
-              roomId,
-              isMuted: preJoinMicMuted,
-            }),
-          }).catch(() => null);
-        }
-        await refresh();
-        setSpeakingSheetOpen(true);
-        return;
-      }
-
-      await refresh();
-      router.push("/games");
-    } finally {
-      setResponding(false);
+  const handleAnswer = () => {
+    if (visibleCall.delivery === "GOOGLE_MEET" && visibleCall.targetLink) {
+      window.open(visibleCall.targetLink, "_blank", "noopener,noreferrer");
     }
+    setResponding(true);
+    void (async () => {
+      try {
+        await fetch("/api/platform/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "respond_call",
+            callId: visibleCall.id,
+            status: "answered",
+          }),
+        });
+        setDismissedId(visibleCall.id);
+        addToast(`${visibleCall.eventTitle} etkinliğine bağlanılıyor...`, "success");
+
+        if (visibleCall.delivery === "GOOGLE_MEET") {
+          void refresh();
+          return;
+        }
+
+        if (visibleCall.delivery === "SPEAKING_ROOM") {
+          const roomId = visibleCall.targetLink.startsWith("room:")
+            ? visibleCall.targetLink.replace("room:", "")
+            : data?.speakingRooms[0]?.id;
+          if (roomId) {
+            await fetch("/api/platform/speaking", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "join",
+                roomId,
+                isMuted: preJoinMicMuted,
+              }),
+            }).catch(() => null);
+          }
+          await refresh();
+          setSpeakingSheetOpen(true);
+          return;
+        }
+
+        await refresh();
+        router.push("/games");
+      } finally {
+        setResponding(false);
+      }
+    })();
   };
 
   return (
@@ -164,27 +168,27 @@ export function IncomingCallModal() {
       role="dialog"
       aria-modal="true"
       aria-label="Gelen ders çağrısı"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-between bg-gradient-to-b from-slate-950 via-brand-950 to-slate-950 px-6 py-14 text-white"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-between bg-gradient-to-b from-[#03141E] via-[#086288] to-[#03141E] px-6 py-14 text-white"
     >
       <div className="flex flex-col items-center text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-4 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-400/30">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFEFC4] px-4 py-1.5 text-xs font-bold text-[#086288] ring-1 ring-[#97D7FF]/40">
           <Sparkles className="h-3.5 w-3.5" />
           Canlı Ders Çağrısı • {secondsLeft}s
         </span>
         <h2 className="mt-6 text-2xl font-bold tracking-tight sm:text-3xl">
           {visibleCall.callerName}
         </h2>
-        <p className="mt-2 max-w-md text-base text-slate-300">
-          sizi <span className="font-semibold text-white">{visibleCall.eventTitle}</span> etkinliğine
+        <p className="mt-2 max-w-md text-base text-[#97D7FF]">
+          sizi <span className="font-semibold text-[#FFEFC4]">{visibleCall.eventTitle}</span> etkinliğine
           çağırıyor
         </p>
       </div>
 
       <div className="relative flex items-center justify-center">
-        <span className="absolute h-40 w-40 animate-ping rounded-full bg-emerald-500/20" />
-        <span className="absolute h-28 w-28 animate-pulse rounded-full bg-emerald-500/30" />
-        <div className="relative flex h-24 w-24 items-center justify-center rounded-full bg-emerald-500 shadow-2xl shadow-emerald-500/40">
-          <Phone className="h-10 w-10 text-white" />
+        <span className="absolute h-40 w-40 animate-ping rounded-full bg-[#97D7FF]/25" />
+        <span className="absolute h-28 w-28 animate-pulse rounded-full bg-[#4D8DBA]/35" />
+        <div className="relative flex h-24 w-24 items-center justify-center rounded-full bg-[#4D8DBA] shadow-2xl shadow-[#97D7FF]/30 ring-2 ring-[#FFEFC4]/60">
+          <Phone className="h-10 w-10 text-[#FFEFC4]" />
         </div>
       </div>
 

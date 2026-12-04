@@ -73,6 +73,7 @@ export interface EventDTO {
   topic: "GAME" | "FILM" | "SPEAKING_CLUB" | "LESSON";
   delivery: "INTERNAL_GAME" | "SPEAKING_ROOM" | "GOOGLE_MEET";
   targetLink: string;
+  meetingPasscode?: string | null;
   coverImageUrl: string | null;
   startsAt: string;
   status: "draft" | "scheduled" | "live" | "ended" | "cancelled" | string;
@@ -223,8 +224,17 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [speakingSheetOpen, setSpeakingSheetOpen] = React.useState(false);
   const [preJoinMicMuted, setPreJoinMicMuted] = React.useState(true);
 
+  const inFlightRef = React.useRef(false);
+  const pendingRef = React.useRef(false);
+  const debounceTimerRef = React.useRef<number | null>(null);
+
   const refresh = React.useCallback(async () => {
     if (isAuthPage) return;
+    if (inFlightRef.current) {
+      pendingRef.current = true;
+      return;
+    }
+    inFlightRef.current = true;
     try {
       const res = await fetch("/api/platform/state", { cache: "no-store" });
       if (res.status === 401 || res.status === 503) {
@@ -239,11 +249,29 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Transient network error ignored
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
+      if (pendingRef.current) {
+        pendingRef.current = false;
+        window.setTimeout(() => void refresh(), 250);
+      }
     }
   }, [isAuthPage, router]);
 
-  // Initial fetch + Supabase Realtime channel subscription + fallback poll
+  const scheduleRefresh = React.useCallback(
+    (delayMs = 800) => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = window.setTimeout(() => {
+        debounceTimerRef.current = null;
+        void refresh();
+      }, delayMs);
+    },
+    [refresh]
+  );
+
+  // Initial fetch + debounced Supabase Realtime sync + calm 30s fallback + tab-focus refresh
   React.useEffect(() => {
     if (isAuthPage) {
       setLoading(false);
@@ -259,16 +287,16 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         const channel = supabase
           .channel("langroom-live-sync")
           .on("postgres_changes", { event: "*", schema: "public", table: "speaking_rooms" }, () => {
-            void refresh();
+            scheduleRefresh(600);
           })
           .on("postgres_changes", { event: "*", schema: "public", table: "events" }, () => {
-            void refresh();
+            scheduleRefresh(600);
           })
           .on("postgres_changes", { event: "*", schema: "public", table: "lesson_calls" }, () => {
-            void refresh();
+            scheduleRefresh(300);
           })
-          .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => {
-            void refresh();
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => {
+            scheduleRefresh(1500);
           })
           .subscribe();
 
@@ -280,17 +308,31 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       // Realtime optional fallback
     }
 
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        scheduleRefresh(400);
+      }
+    };
+    window.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void refresh();
       }
-    }, 5000);
+    }, 30_000);
 
     return () => {
       window.clearInterval(interval);
+      window.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
       cleanupRealtime?.();
     };
-  }, [isAuthPage, refresh]);
+  }, [isAuthPage, refresh, scheduleRefresh]);
 
   const logout = React.useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);

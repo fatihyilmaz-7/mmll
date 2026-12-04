@@ -61,12 +61,30 @@ const DEFAULT_SVG_BY_TOPIC: Record<string, string> = {
   LESSON: "/assets/event-defaults/lesson.svg",
 };
 
+function sanitizeExternalLink(raw: string): { value: string; valid: boolean } {
+  const trimmed = raw.trim();
+  const candidate =
+    !/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed) && trimmed.includes(".")
+      ? `https://${trimmed}`
+      : trimmed;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { value: trimmed, valid: false };
+    }
+    return { value: parsed.toString(), valid: true };
+  } catch {
+    return { value: trimmed, valid: false };
+  }
+}
+
 const eventFields = {
   title: z.string().min(3, "Başlık en az 3 karakter olmalıdır.").max(200),
   description: z.string().min(3, "Açıklama zorunludur.").max(2000),
   topic: z.enum(["GAME", "FILM", "SPEAKING_CLUB", "LESSON"]),
   delivery: z.enum(["INTERNAL_GAME", "SPEAKING_ROOM", "GOOGLE_MEET"]),
   targetLink: z.string().min(1, "Etkinlik linki veya hedefi zorunludur.").max(500),
+  meetingPasscode: z.string().max(64).optional().nullable(),
   coverImageUrl: z.string().optional().nullable(),
   startsAt: z.string().min(1),
   status: z.enum(["draft", "scheduled", "live", "ended", "cancelled"]).optional().default("scheduled"),
@@ -154,11 +172,17 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
-    if (data.delivery === "GOOGLE_MEET" && !data.targetLink.trim().startsWith("https://")) {
-      return NextResponse.json(
-        { error: "Google Meet bağlantısı https:// ile başlamalıdır." },
-        { status: 422 }
-      );
+
+    let normalizedLink = data.targetLink.trim();
+    if (data.delivery === "GOOGLE_MEET") {
+      const urlCheck = sanitizeExternalLink(normalizedLink);
+      if (!urlCheck.valid) {
+        return NextResponse.json(
+          { error: "Geçersiz canlı ders linki. Lütfen https:// ile başlayan geçerli bir Google Meet, Zoom veya Teams linki girin." },
+          { status: 422 }
+        );
+      }
+      normalizedLink = urlCheck.value;
     }
 
     const cover =
@@ -166,31 +190,44 @@ export async function POST(req: NextRequest) {
         ? data.coverImageUrl.trim()
         : DEFAULT_SVG_BY_TOPIC[data.topic];
 
+    const passcode = data.meetingPasscode ? data.meetingPasscode.trim().slice(0, 64) : null;
+    const insertPayload: Record<string, unknown> = {
+      title: data.title.trim(),
+      description: data.description.trim(),
+      topic: data.topic,
+      delivery: data.delivery,
+      target_link: normalizedLink,
+      cover_image_url: cover,
+      starts_at: new Date(data.startsAt).toISOString(),
+      status: data.status || "scheduled",
+      created_by: user.id,
+      audience_scope: data.audienceScope,
+      audience_class_id: data.audienceScope === "CLASS" ? data.audienceClassId || null : null,
+      audience_group_id: data.audienceScope === "GROUP" ? data.audienceGroupId || null : null,
+      audience_student_ids: data.audienceScope === "CUSTOM" ? data.audienceStudentIds : [],
+      homework_title: data.homeworkTitle?.trim() || null,
+      homework_pdf_url: data.homeworkPdfUrl || null,
+      homework_pdf_name: data.homeworkPdfName || null,
+      updated_at: now,
+    };
+    if (passcode) insertPayload.meeting_passcode = passcode;
+
     const { data: created, error } = await db
       .from("events")
-      .insert({
-        title: data.title.trim(),
-        description: data.description.trim(),
-        topic: data.topic,
-        delivery: data.delivery,
-        target_link: data.targetLink.trim(),
-        cover_image_url: cover,
-        starts_at: new Date(data.startsAt).toISOString(),
-        status: data.status || "scheduled",
-        created_by: user.id,
-        audience_scope: data.audienceScope,
-        audience_class_id: data.audienceScope === "CLASS" ? data.audienceClassId || null : null,
-        audience_group_id: data.audienceScope === "GROUP" ? data.audienceGroupId || null : null,
-        audience_student_ids: data.audienceScope === "CUSTOM" ? data.audienceStudentIds : [],
-        homework_title: data.homeworkTitle?.trim() || null,
-        homework_pdf_url: data.homeworkPdfUrl || null,
-        homework_pdf_name: data.homeworkPdfName || null,
-        updated_at: now,
-      })
+      .insert(insertPayload)
       .select("id")
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) {
+      const msg = String(error.message || "");
+      if (msg.includes("meeting_passcode")) {
+        return NextResponse.json(
+          { error: "Veritabanı sütunu eksik: lütfen events tablosuna meeting_passcode ekleyen SQL komutunu Supabase SQL Editor'da çalıştırın." },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
 
     await logPlatformActivity({
       user,
@@ -216,11 +253,17 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
-    if (data.delivery === "GOOGLE_MEET" && !data.targetLink.trim().startsWith("https://")) {
-      return NextResponse.json(
-        { error: "Google Meet bağlantısı https:// ile başlamalıdır." },
-        { status: 422 }
-      );
+
+    let normalizedLink = data.targetLink.trim();
+    if (data.delivery === "GOOGLE_MEET") {
+      const urlCheck = sanitizeExternalLink(normalizedLink);
+      if (!urlCheck.valid) {
+        return NextResponse.json(
+          { error: "Geçersiz canlı ders linki. Lütfen geçerli bir Google Meet, Zoom veya Teams linki girin." },
+          { status: 422 }
+        );
+      }
+      normalizedLink = urlCheck.value;
     }
 
     const cover =
@@ -228,29 +271,44 @@ export async function POST(req: NextRequest) {
         ? data.coverImageUrl.trim()
         : DEFAULT_SVG_BY_TOPIC[data.topic];
 
+    const passcode = data.meetingPasscode ? data.meetingPasscode.trim().slice(0, 64) : null;
+    const updatePayload: Record<string, unknown> = {
+      title: data.title.trim(),
+      description: data.description.trim(),
+      topic: data.topic,
+      delivery: data.delivery,
+      target_link: normalizedLink,
+      cover_image_url: cover,
+      starts_at: new Date(data.startsAt).toISOString(),
+      status: data.status || "scheduled",
+      audience_scope: data.audienceScope,
+      audience_class_id: data.audienceScope === "CLASS" ? data.audienceClassId || null : null,
+      audience_group_id: data.audienceScope === "GROUP" ? data.audienceGroupId || null : null,
+      audience_student_ids: data.audienceScope === "CUSTOM" ? data.audienceStudentIds : [],
+      homework_title: data.homeworkTitle?.trim() || null,
+      homework_pdf_url: data.homeworkPdfUrl || null,
+      homework_pdf_name: data.homeworkPdfName || null,
+      updated_at: now,
+    };
+    if (data.meetingPasscode !== undefined) {
+      if (passcode !== null) updatePayload.meeting_passcode = passcode;
+    }
+
     const { error } = await db
       .from("events")
-      .update({
-        title: data.title.trim(),
-        description: data.description.trim(),
-        topic: data.topic,
-        delivery: data.delivery,
-        target_link: data.targetLink.trim(),
-        cover_image_url: cover,
-        starts_at: new Date(data.startsAt).toISOString(),
-        status: data.status || "scheduled",
-        audience_scope: data.audienceScope,
-        audience_class_id: data.audienceScope === "CLASS" ? data.audienceClassId || null : null,
-        audience_group_id: data.audienceScope === "GROUP" ? data.audienceGroupId || null : null,
-        audience_student_ids: data.audienceScope === "CUSTOM" ? data.audienceStudentIds : [],
-        homework_title: data.homeworkTitle?.trim() || null,
-        homework_pdf_url: data.homeworkPdfUrl || null,
-        homework_pdf_name: data.homeworkPdfName || null,
-        updated_at: now,
-      })
+      .update(updatePayload)
       .eq("id", data.eventId);
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) {
+      const msg = String(error.message || "");
+      if (msg.includes("meeting_passcode")) {
+        return NextResponse.json(
+          { error: "Veritabanı sütunu eksik: lütfen events tablosuna meeting_passcode ekleyen SQL komutunu çalıştırın." },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
 
     await logPlatformActivity({
       user,

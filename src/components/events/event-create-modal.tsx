@@ -58,6 +58,7 @@ export function EventCreateModal({ open, onClose, editEvent, onSaved }: EventCre
   const [topic, setTopic] = React.useState<TopicType>("LESSON");
   const [delivery, setDelivery] = React.useState<DeliveryType>("GOOGLE_MEET");
   const [targetLink, setTargetLink] = React.useState("https://meet.google.com/");
+  const [meetingPasscode, setMeetingPasscode] = React.useState("");
   const [startsAt, setStartsAt] = React.useState(() => toLocalDateTimeInput(undefined));
   const [status, setStatus] = React.useState<EventStatusType>("scheduled");
   const [audienceScope, setAudienceScope] = React.useState<AudienceScope>("ALL");
@@ -74,15 +75,24 @@ export function EventCreateModal({ open, onClose, editEvent, onSaved }: EventCre
   const students = data?.visibleStudents || [];
   const rooms = data?.speakingRooms || [];
 
-  // Populate fields when opening in Create vs Edit mode
+  // Populate fields strictly once when opening so background refreshes never wipe typed input
+  const initSessionRef = React.useRef<string>("");
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initSessionRef.current = "";
+      return;
+    }
+    const key = `${editEvent?.id || "new"}`;
+    if (initSessionRef.current === key) return;
+    initSessionRef.current = key;
+
     if (editEvent) {
       setTitle(editEvent.title);
       setDescription(editEvent.description);
       setTopic(editEvent.topic);
       setDelivery(editEvent.delivery);
       setTargetLink(editEvent.targetLink);
+      setMeetingPasscode(editEvent.meetingPasscode || "");
       setStartsAt(toLocalDateTimeInput(editEvent.startsAt));
       setStatus(
         (["draft", "scheduled", "live", "ended", "cancelled"].includes(editEvent.status)
@@ -113,6 +123,7 @@ export function EventCreateModal({ open, onClose, editEvent, onSaved }: EventCre
       setTopic("LESSON");
       setDelivery("GOOGLE_MEET");
       setTargetLink("https://meet.google.com/");
+      setMeetingPasscode("");
       setStartsAt(toLocalDateTimeInput(undefined));
       setStatus("scheduled");
       setAudienceScope(isSuperAdmin ? "ALL" : classes.length > 0 ? "CLASS" : "CUSTOM");
@@ -179,6 +190,7 @@ export function EventCreateModal({ open, onClose, editEvent, onSaved }: EventCre
         topic,
         delivery,
         targetLink: resolvedTarget,
+        meetingPasscode: delivery === "GOOGLE_MEET" ? meetingPasscode.trim() || null : null,
         coverImageUrl: coverUrl,
         startsAt,
         status,
@@ -305,7 +317,7 @@ export function EventCreateModal({ open, onClose, editEvent, onSaved }: EventCre
         <div className="grid grid-cols-3 gap-1.5">
           {(
             [
-              ["GOOGLE_MEET", "Google Meet"],
+              ["GOOGLE_MEET", "Canlı Link (Meet / Zoom)"],
               ["SPEAKING_ROOM", "Speaking Odası"],
               ["INTERNAL_GAME", "2D / Platform Oyunu"],
             ] as const
@@ -331,13 +343,22 @@ export function EventCreateModal({ open, onClose, editEvent, onSaved }: EventCre
         </div>
 
         {delivery === "GOOGLE_MEET" ? (
-          <Input
-            label="Google Meet / Canlı Ders Linki (Zorunlu)"
-            value={targetLink}
-            onChange={(e) => setTargetLink(e.target.value)}
-            placeholder="https://meet.google.com/abc-defg-hij"
-            required
-          />
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Input
+              label="Canlı Ders Linki (Google Meet / Zoom / Teams)"
+              value={targetLink}
+              onChange={(e) => setTargetLink(e.target.value)}
+              placeholder="https://meet.google.com/... veya https://zoom.us/..."
+              required
+            />
+            <Input
+              label="Ders Şifresi / Katılım Kodu (Opsiyonel)"
+              value={meetingPasscode}
+              onChange={(e) => setMeetingPasscode(e.target.value)}
+              placeholder="Örn: 592649 veya PASS24"
+              maxLength={64}
+            />
+          </div>
         ) : delivery === "SPEAKING_ROOM" ? (
           <div>
             <label className="mb-1 block text-xs font-semibold">Hedef Speaking Odası</label>

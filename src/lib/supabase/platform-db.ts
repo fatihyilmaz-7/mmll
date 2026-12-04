@@ -184,8 +184,11 @@ export async function getSessionPlatformUser(): Promise<AuthenticatedPlatformUse
         .upsert({ user_id: authUser.id, role: "STUDENT" }, { onConflict: "user_id,role" });
     }
   } else {
-    // Heartbeat update (non-blocking)
-    void db.from("users").update({ last_seen_at: now }).eq("id", authUser.id);
+    // Heartbeat update throttled to once per 60s so background fetches stay lightweight
+    const lastSeenMs = profileRow.last_seen_at ? new Date(String(profileRow.last_seen_at)).getTime() : 0;
+    if (!lastSeenMs || Date.now() - lastSeenMs > 60_000) {
+      void db.from("users").update({ last_seen_at: now }).eq("id", authUser.id);
+    }
   }
 
   if (!profileRow || profileRow.status === "suspended") return null;

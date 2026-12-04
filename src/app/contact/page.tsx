@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   BookOpen,
+  Clock,
   ExternalLink,
   FileText,
   Gamepad2,
@@ -25,6 +26,8 @@ import {
   type ConversationDTO,
   type EventDTO,
 } from "@/lib/platform/platform-context";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
 
 interface ChatMessageDTO {
@@ -37,6 +40,7 @@ interface ChatMessageDTO {
   pdf: { url: string; name: string; size: string } | null;
   lessonCall: { callId: string; eventId: string; eventTitle: string } | null;
   createdAt: string;
+  optimistic?: boolean;
 }
 
 function getInitials(name: string): string {
@@ -59,6 +63,17 @@ function formatClock(iso: string): string {
   }
 }
 
+function hasMessageListChanged(prev: ChatMessageDTO[], next: ChatMessageDTO[]): boolean {
+  const realPrev = prev.filter((m) => !m.optimistic);
+  if (realPrev.length !== next.length) return true;
+  if (realPrev.length === 0) return false;
+  return (
+    realPrev[0]?.id !== next[0]?.id ||
+    realPrev[realPrev.length - 1]?.id !== next[next.length - 1]?.id ||
+    realPrev.some((m, i) => m.id !== next[i]?.id)
+  );
+}
+
 export default function ContactPage() {
   const router = useRouter();
   const { addToast } = useToast();
@@ -76,7 +91,7 @@ export default function ContactPage() {
   const [search, setSearch] = React.useState("");
   const [filterTab, setFilterTab] = React.useState<"all" | "direct" | "groups">("all");
   const [messages, setMessages] = React.useState<ChatMessageDTO[]>([]);
-  const [loadingMsgs, setLoadingMsgs] = React.useState(false);
+  const [loadingInitial, setLoadingInitial] = React.useState(false);
 
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
@@ -88,6 +103,11 @@ export default function ContactPage() {
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const bottomRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Per-conversation memory cache so switching chats is instant with zero spinner flashes
+  const cacheRef = React.useRef<Record<string, ChatMessageDTO[]>>({});
+  const loadedKeysRef = React.useRef<Set<string>>(new Set());
+  const prevMsgCountRef = React.useRef<number>(0);
 
   const conversations = React.useMemo(() => {
     const base = data?.conversations || [];
@@ -111,6 +131,11 @@ export default function ContactPage() {
     return (data?.conversations || []).find((c) => c.key === selectedKey) || null;
   }, [data?.conversations, selectedKey]);
 
+  const convScope = activeConv?.scope ?? null;
+  const convTargetId = activeConv?.targetId ?? null;
+  const convCacheKey = convScope && convTargetId ? `${convScope}:${convTargetId}` : null;
+  const myUserId = data?.user.id ?? null;
+
   // Auto-select first conversation on desktop when none selected
   React.useEffect(() => {
     if (
@@ -123,68 +148,177 @@ export default function ContactPage() {
     }
   }, [data?.conversations, selectedKey]);
 
-  const fetchMessages = React.useCallback(async (conv: ConversationDTO, silent = false) => {
-    if (!silent) setLoadingMsgs(true);
-    try {
-      const res = await fetch(
-        `/api/platform/chat?scope=${encodeURIComponent(conv.scope)}&targetId=${encodeURIComponent(conv.targetId)}`,
-        { cache: "no-store" }
-      );
-      if (res.ok) {
-        const json = (await res.json()) as { messages: ChatMessageDTO[] };
-        setMessages(json.messages || []);
+  const syncThread = React.useCallback(
+    async (
+      scope: string,
+      targetId: string,
+      cacheKey: string,
+      options?: { silent?: boolean; signal?: AbortSignal }
+    ) => {
+      const silent = Boolean(options?.silent);
+      if (!silent && !loadedKeysRef.current.has(cacheKey)) {
+        setLoadingInitial(true);
       }
-    } catch {
-      // Ignore transient poll errors
-    } finally {
-      if (!silent) setLoadingMsgs(false);
-    }
-  }, []);
+      try {
+        const res = await fetch(
+          `/api/platform/chat?scope=${encodeURIComponent(scope)}&targetId=${encodeURIComponent(targetId)}`,
+          { cache: "no-store", signal: options?.signal }
+        );
+        if (res.ok) {
+          const json = (await res.json()) as { messages: ChatMessageDTO[] };
+          const serverMessages = json.messages || [];
+          cacheRef.current[cacheKey] = serverMessages;
+          loadedKeysRef.current.add(cacheKey);
+          setMessages((prev) =>
+            hasMessageListChanged(prev, serverMessages) ? serverMessages : prev
+          );
+        }
+      } catch {
+        // Ignore aborted or transient fetch errors without disrupting existing messages
+      } finally {
+        if (!options?.signal?.aborted) {
+          setLoadingInitial(false);
+        }
+      }
+    },
+    []
+  );
 
+  // Depend ONLY on primitive conversation keys (never on object references that change on poll!)
   React.useEffect(() => {
-    if (!activeConv) {
+    if (!convScope || !convTargetId || !convCacheKey) {
       setMessages([]);
+      setLoadingInitial(false);
       return;
     }
-    void fetchMessages(activeConv, false);
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void fetchMessages(activeConv, true);
+
+    const controller = new AbortController();
+    const cached = cacheRef.current[convCacheKey];
+    if (cached) {
+      setMessages(cached);
+      setLoadingInitial(false);
+      prevMsgCountRef.current = cached.length;
+    } else {
+      setMessages([]);
+      prevMsgCountRef.current = 0;
+    }
+
+    void syncThread(convScope, convTargetId, convCacheKey, {
+      silent: Boolean(cached),
+      signal: controller.signal,
+    });
+
+    // Direct Supabase Realtime subscription for incoming messages on this specific conversation
+    let cleanupRealtime: (() => void) | undefined;
+    try {
+      if (isSupabaseConfigured() && myUserId) {
+        const dbTarget =
+          convScope === "DIRECT" ? [myUserId, convTargetId].sort().join(":") : convTargetId;
+        const supabase = createClient();
+        const channel = supabase
+          .channel(`dm-${convCacheKey}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "INSERT",
+              schema: "public",
+              table: "chat_messages",
+              filter: `target_id=eq.${dbTarget}`,
+            },
+            () => {
+              void syncThread(convScope, convTargetId, convCacheKey, { silent: true });
+            }
+          )
+          .subscribe();
+
+        cleanupRealtime = () => {
+          void supabase.removeChannel(channel);
+        };
       }
-    }, 2500);
-    return () => window.clearInterval(id);
-  }, [activeConv, fetchMessages]);
+    } catch {
+      // Realtime optional fallback
+    }
+
+    // Calm 15s background sync only while tab is visible (no constant spinner or polling storm)
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncThread(convScope, convTargetId, convCacheKey, { silent: true });
+      }
+    }, 15_000);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      cleanupRealtime?.();
+    };
+  }, [convScope, convTargetId, convCacheKey, myUserId, syncThread]);
+
+  // Smooth scroll only when switching chats or when message count increases
+  React.useEffect(() => {
+    if (messages.length > prevMsgCountRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [messages.length]);
 
   React.useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, selectedKey]);
+    if (selectedKey) {
+      bottomRef.current?.scrollIntoView({ behavior: "auto" });
+    }
+  }, [selectedKey]);
 
   const canSendPdf = isStaff && (isSuperAdmin || (data?.permissions.canSendPdf ?? true));
   const canStartCall = isStaff && (isSuperAdmin || (data?.permissions.canStartLessonCall ?? true));
 
   const handleSendText = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeConv || !text.trim() || sending) return;
+    const trimmed = text.trim();
+    if (!convScope || !convTargetId || !convCacheKey || !trimmed || sending || !data?.user) {
+      return;
+    }
+
+    const tempId = `optimistic-${Date.now()}`;
+    const optimisticMsg: ChatMessageDTO = {
+      id: tempId,
+      scope: convScope,
+      senderId: data.user.id,
+      senderName: data.user.name,
+      senderAvatar: data.user.avatarUrl,
+      body: trimmed,
+      pdf: null,
+      lessonCall: null,
+      createdAt: new Date().toISOString(),
+      optimistic: true,
+    };
+
+    // Instant Instagram Direct optimistic insert
+    setText("");
+    setMessages((prev) => [...prev, optimisticMsg]);
     setSending(true);
+
     try {
       const res = await fetch("/api/platform/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "send_text",
-          scope: activeConv.scope,
-          targetId: activeConv.targetId,
-          body: text.trim(),
+          scope: convScope,
+          targetId: convTargetId,
+          body: trimmed,
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        setText(trimmed);
         addToast(err.error || "Mesaj gönderilemedi.", "error");
         return;
       }
-      setText("");
-      await fetchMessages(activeConv, true);
-      void refresh();
+      await syncThread(convScope, convTargetId, convCacheKey, { silent: true });
+    } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setText(trimmed);
+      addToast("Bağlantı hatası, mesaj gönderilemedi.", "error");
     } finally {
       setSending(false);
     }
@@ -193,7 +327,7 @@ export default function ContactPage() {
   const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !activeConv) return;
+    if (!file || !convScope || !convTargetId || !convCacheKey) return;
     if (!canSendPdf) {
       addToast("PDF gönderme yetkiniz aktif değil.", "error");
       return;
@@ -216,8 +350,8 @@ export default function ContactPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "send_pdf",
-          scope: activeConv.scope,
-          targetId: activeConv.targetId,
+          scope: convScope,
+          targetId: convTargetId,
           pdfUrl: upJson.url,
           pdfName: upJson.originalName || file.name,
           pdfSize: `${Math.max(1, Math.round(file.size / 1024))} KB`,
@@ -233,8 +367,7 @@ export default function ContactPage() {
 
       setText("");
       addToast("PDF materyali gönderildi.", "success");
-      await fetchMessages(activeConv, true);
-      void refresh();
+      await syncThread(convScope, convTargetId, convCacheKey, { silent: true });
     } finally {
       setUploadingPdf(false);
     }
@@ -242,7 +375,7 @@ export default function ContactPage() {
 
   const handleStartCall = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeConv || !selectedEventId) return;
+    if (!convScope || !convTargetId || !convCacheKey || !selectedEventId) return;
     setStartingCall(true);
     try {
       const res = await fetch("/api/platform/chat", {
@@ -250,8 +383,8 @@ export default function ContactPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "start_call",
-          scope: activeConv.scope,
-          targetId: activeConv.targetId,
+          scope: convScope,
+          targetId: convTargetId,
           eventId: selectedEventId,
         }),
       });
@@ -266,58 +399,58 @@ export default function ContactPage() {
       );
       setCallModalOpen(false);
       setSelectedEventId("");
-      await fetchMessages(activeConv, true);
-      void refresh();
+      await syncThread(convScope, convTargetId, convCacheKey, { silent: true });
     } finally {
       setStartingCall(false);
     }
   };
 
-  const handleEnterEventFromCall = async (eventId: string) => {
+  const handleEnterEventFromCall = (eventId: string) => {
     const evt: EventDTO | undefined = data?.events.find((x) => x.id === eventId);
     if (!evt) {
       router.push("/events");
       return;
     }
 
-    await fetch("/api/platform/events", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "join", eventId: evt.id }),
-    }).catch(() => null);
-
+    // Synchronous open for Safari popup safety
     if (evt.delivery === "GOOGLE_MEET") {
       window.open(evt.targetLink, "_blank", "noopener,noreferrer");
-      return;
     }
 
-    if (evt.delivery === "SPEAKING_ROOM") {
-      const roomId = evt.targetLink.startsWith("room:")
-        ? evt.targetLink.replace("room:", "")
-        : data?.speakingRooms[0]?.id;
-      if (roomId) {
-        await fetch("/api/platform/speaking", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "join",
-            roomId,
-            isMuted: preJoinMicMuted,
-          }),
-        }).catch(() => null);
-        await refresh();
+    void (async () => {
+      await fetch("/api/platform/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "join", eventId: evt.id }),
+      }).catch(() => null);
+
+      if (evt.delivery === "SPEAKING_ROOM") {
+        const roomId = evt.targetLink.startsWith("room:")
+          ? evt.targetLink.replace("room:", "")
+          : data?.speakingRooms[0]?.id;
+        if (roomId) {
+          await fetch("/api/platform/speaking", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "join",
+              roomId,
+              isMuted: preJoinMicMuted,
+            }),
+          }).catch(() => null);
+          await refresh();
+        }
+        setSpeakingSheetOpen(true);
+      } else if (evt.delivery !== "GOOGLE_MEET") {
+        router.push("/games");
       }
-      setSpeakingSheetOpen(true);
-      return;
-    }
-
-    router.push("/games");
+    })();
   };
 
   if (loading || !data) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
+        <Loader2 className="h-7 w-7 animate-spin text-[#086288] dark:text-[#97D7FF]" />
       </div>
     );
   }
@@ -325,75 +458,86 @@ export default function ContactPage() {
   const events = data.events;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-3">
+      {/* Compact Instagram Web Direct Header Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            İletişim & Mesajlar
+          <h1 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
+            Mesajlar
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-[#97D7FF]/80">
             {isStaff
-              ? "Öğrencilerinize, sınıflarınıza veya özel gruplara mesaj, PDF materyali ve canlı ders çağrısı gönderin."
-              : "Tüm kayıtlı öğretmenleriniz ve dahil olduğunuz sınıflarla anlık iletişim kurun."}
+              ? "Öğrencilerin, sınıfların ve özel gruplarla anlık mesajlaşma, PDF & canlı ders çağrısı"
+              : "Öğretmenlerin ve dahil olduğun sınıflarla anlık mesajlaşma"}
           </p>
         </div>
         {!isStaff && (
-          <Badge variant="outline" className="gap-1.5 text-xs">
-            <ShieldCheck className="h-3.5 w-3.5 text-brand-500" />
-            Öğrenci mesajlaşması: yalnızca metin
+          <Badge variant="outline" className="gap-1.5 text-[11px]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#086288] dark:text-[#97D7FF]" />
+            Yalnızca yazılı mesajlaşma
           </Badge>
         )}
       </div>
 
-      {/* WhatsApp-style Split Pane */}
-      <div className="grid h-[calc(100dvh-13rem)] min-h-[520px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 md:grid-cols-[320px_1fr]">
-        {/* Left List */}
+      {/* Instagram Web Direct Split Inbox */}
+      <div className="grid h-[calc(100dvh-11.5rem)] min-h-[540px] overflow-hidden rounded-[26px] border border-[#4D8DBA]/30 bg-white/95 shadow-glass dark:border-[#97D7FF]/18 dark:bg-[#051F2E]/95 md:grid-cols-[340px_1fr]">
+        {/* Left Conversation List */}
         <aside
           className={cn(
-            "flex flex-col border-r border-slate-200 dark:border-slate-800",
+            "flex min-h-0 flex-col border-r border-[#4D8DBA]/20 dark:border-[#97D7FF]/15",
             activeConv ? "hidden md:flex" : "flex"
           )}
         >
-          <div className="space-y-2.5 border-b border-slate-200 p-3 dark:border-slate-800">
+          <div className="space-y-3 border-b border-[#4D8DBA]/15 p-4 dark:border-[#97D7FF]/12">
+            <div className="flex items-center justify-between">
+              <span className="truncate text-sm font-black tracking-tight text-[#086288] dark:text-[#FFEFC4]">
+                {data.user.name}
+              </span>
+              <span className="rounded-full bg-[#97D7FF]/25 px-2.5 py-0.5 text-[10px] font-bold text-[#086288] dark:bg-[#086288]/60 dark:text-[#97D7FF]">
+                {conversations.length} sohbet
+              </span>
+            </div>
+
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4D8DBA]" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Öğretmen, sınıf veya grup ara..."
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                placeholder="Ara..."
+                className="h-10 w-full rounded-full border border-[#4D8DBA]/25 bg-[#F4F9FD] pl-10 pr-4 text-xs font-medium text-slate-900 outline-none focus:border-[#086288] dark:border-[#97D7FF]/20 dark:bg-[#03141E] dark:text-white"
               />
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+
+            <div className="grid grid-cols-3 gap-1 rounded-full bg-[#F4F9FD] p-1 dark:bg-[#03141E]">
               {(
                 [
                   { id: "all", label: "Tümü" },
                   { id: "direct", label: "Kişiler" },
-                  { id: "groups", label: "Sınıf/Grup" },
+                  { id: "groups", label: "Sınıf / Grup" },
                 ] as const
-              ).map((t) => (
+              ).map((tabItem) => (
                 <button
-                  key={t.id}
+                  key={tabItem.id}
                   type="button"
-                  onClick={() => setFilterTab(t.id)}
+                  onClick={() => setFilterTab(tabItem.id)}
                   className={cn(
-                    "rounded-lg py-1.5 text-xs font-semibold transition",
-                    filterTab === t.id
-                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                    "rounded-full py-1.5 text-[11px] font-bold transition",
+                    filterTab === tabItem.id
+                      ? "bg-[#086288] text-white shadow-sm dark:bg-[#4D8DBA] dark:text-white"
+                      : "text-slate-600 hover:text-[#086288] dark:text-[#97D7FF]/75 dark:hover:text-white"
                   )}
                 >
-                  {t.label}
+                  {tabItem.label}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+          <div className="flex-1 overflow-y-auto px-2 py-2">
             {conversations.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-slate-500">
-                <MessageCircle className="h-8 w-8 text-slate-300" />
+              <div className="flex flex-col items-center justify-center gap-2 px-4 py-14 text-center text-xs text-slate-400">
+                <MessageCircle className="h-8 w-8 text-[#4D8DBA]/60" />
                 <p>Eşleşen sohbet bulunamadı.</p>
               </div>
             ) : (
@@ -405,10 +549,10 @@ export default function ContactPage() {
                     type="button"
                     onClick={() => setSelectedKey(conv.key)}
                     className={cn(
-                      "flex w-full items-center gap-3 px-3.5 py-3 text-left transition",
+                      "mb-1 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition",
                       selected
-                        ? "bg-brand-50/90 dark:bg-brand-950/40"
-                        : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                        ? "bg-[#97D7FF]/30 dark:bg-[#086288]/55"
+                        : "hover:bg-[#97D7FF]/15 dark:hover:bg-[#086288]/25"
                     )}
                   >
                     <div className="relative shrink-0">
@@ -417,17 +561,17 @@ export default function ContactPage() {
                         <img
                           src={conv.avatarUrl}
                           alt={conv.name}
-                          className="h-11 w-11 rounded-full object-cover ring-2 ring-white dark:ring-slate-900"
+                          className="h-12 w-12 rounded-full object-cover ring-2 ring-[#4D8DBA]/35 dark:ring-[#97D7FF]/30"
                         />
                       ) : (
                         <div
                           className={cn(
-                            "flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white",
+                            "flex h-12 w-12 items-center justify-center rounded-full text-sm font-black ring-2 ring-offset-1 ring-offset-transparent",
                             conv.scope === "CLASS"
-                              ? "bg-[#086288]"
+                              ? "bg-[#086288] text-[#FFEFC4] ring-[#4D8DBA]/40"
                               : conv.scope === "GROUP"
-                                ? "bg-[#4D8DBA]"
-                                : "bg-[#064E6D]"
+                                ? "bg-[#4D8DBA] text-white ring-[#97D7FF]/40"
+                                : "bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-[#FFEFC4] ring-[#97D7FF]/40"
                           )}
                         >
                           {conv.scope === "DIRECT" ? (
@@ -442,8 +586,8 @@ export default function ContactPage() {
                       {conv.scope === "DIRECT" && (
                         <span
                           className={cn(
-                            "absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-white dark:ring-slate-900",
-                            conv.isOnline ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"
+                            "absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full ring-2 ring-white dark:ring-[#051F2E]",
+                            conv.isOnline ? "bg-[#97D7FF]" : "bg-slate-400"
                           )}
                         />
                       )}
@@ -451,16 +595,16 @@ export default function ContactPage() {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                        <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
                           {conv.name}
                         </p>
                         {conv.lastAt && (
-                          <span className="shrink-0 text-[11px] text-slate-400">
+                          <span className="tabular-nums shrink-0 text-[10px] font-medium text-[#4D8DBA] dark:text-[#97D7FF]/75">
                             {formatClock(conv.lastAt)}
                           </span>
                         )}
                       </div>
-                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      <p className="truncate text-xs text-slate-500 dark:text-[#B9DCF2]/80">
                         {conv.lastMessage || conv.subtitle}
                       </p>
                     </div>
@@ -474,31 +618,31 @@ export default function ContactPage() {
         {/* Right Thread */}
         <section
           className={cn(
-            "flex flex-col bg-slate-50/70 dark:bg-slate-950/60",
+            "flex min-h-0 flex-col bg-[#F7FBFE]/80 dark:bg-[#03141E]/80",
             activeConv ? "flex" : "hidden md:flex"
           )}
         >
           {!activeConv ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950/40 dark:text-brand-400">
-                <MessageCircle className="h-8 w-8" />
+              <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#4D8DBA]/35 bg-[#97D7FF]/20 text-[#086288] dark:border-[#97D7FF]/30 dark:bg-[#086288]/40 dark:text-[#FFEFC4]">
+                <MessageCircle className="h-9 w-9" />
               </div>
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-                Sohbet Seçin
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                Mesajların
               </h2>
-              <p className="max-w-sm text-sm text-slate-500 dark:text-slate-400">
-                Soldaki listeden bir öğretmen, sınıf veya özel grup seçerek mesajlaşmaya başlayın.
+              <p className="max-w-sm text-xs text-slate-500 dark:text-[#97D7FF]/80">
+                Sol taraftan bir öğretmen, sınıf veya özel grup seçerek anlık mesajlaşmaya başla.
               </p>
             </div>
           ) : (
             <>
-              {/* Thread Header */}
-              <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+              {/* Sticky Instagram Thread Header */}
+              <div className="flex items-center justify-between gap-3 border-b border-[#4D8DBA]/18 bg-white/95 px-4 py-3 dark:border-[#97D7FF]/12 dark:bg-[#051F2E]/95">
                 <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
                     onClick={() => setSelectedKey(null)}
-                    className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
+                    className="rounded-full p-1.5 text-[#086288] hover:bg-[#97D7FF]/25 dark:text-[#97D7FF] md:hidden"
                     aria-label="Sohbet listesine dön"
                   >
                     <ArrowLeft className="h-5 w-5" />
@@ -512,7 +656,7 @@ export default function ContactPage() {
                         className="h-10 w-10 rounded-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-tr from-[#086288] to-[#4D8DBA] text-sm font-black text-[#FFEFC4]">
                         {activeConv.scope === "DIRECT" ? (
                           getInitials(activeConv.name)
                         ) : (
@@ -523,20 +667,20 @@ export default function ContactPage() {
                     {activeConv.scope === "DIRECT" && (
                       <span
                         className={cn(
-                          "absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-slate-900",
-                          activeConv.isOnline ? "bg-emerald-500" : "bg-slate-300"
+                          "absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-[#051F2E]",
+                          activeConv.isOnline ? "bg-[#97D7FF]" : "bg-slate-400"
                         )}
                       />
                     )}
                   </div>
                   <div className="min-w-0">
-                    <h2 className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                    <h2 className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
                       {activeConv.name}
                     </h2>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    <p className="truncate text-[11px] font-medium text-[#4D8DBA] dark:text-[#97D7FF]">
                       {activeConv.scope === "DIRECT"
                         ? activeConv.isOnline
-                          ? "Çevrimiçi"
+                          ? "Şu an çevrimiçi"
                           : activeConv.subtitle
                         : activeConv.subtitle}
                     </p>
@@ -551,69 +695,90 @@ export default function ContactPage() {
                       setSelectedEventId(events[0]?.id || "");
                       setCallModalOpen(true);
                     }}
-                    className="gap-1.5"
+                    className="gap-1.5 rounded-full"
                   >
-                    <PhoneCall className="h-4 w-4" />
+                    <PhoneCall className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Ders Çağrısı</span>
                   </Button>
                 )}
               </div>
 
-              {/* Messages Feed */}
-              <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-                {loadingMsgs ? (
-                  <div className="flex h-full items-center justify-center">
-                    <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
+              {/* Instagram-style Message Feed (zero background loading flashes) */}
+              <div className="flex-1 space-y-2 overflow-y-auto px-4 py-4">
+                {loadingInitial && messages.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-slate-400">
+                    <Loader2 className="h-6 w-6 animate-spin text-[#086288] dark:text-[#97D7FF]" />
+                    <span>Sohbet açılıyor...</span>
                   </div>
                 ) : messages.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center text-center text-sm text-slate-400">
-                    <p>Henüz mesaj yok. İlk mesajı siz yazın.</p>
+                  <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#97D7FF]/25 text-[#086288] dark:bg-[#086288]/50 dark:text-[#FFEFC4]">
+                      {activeConv.scope === "DIRECT" ? (
+                        <span className="text-lg font-black">{getInitials(activeConv.name)}</span>
+                      ) : (
+                        <Users className="h-6 w-6" />
+                      )}
+                    </div>
+                    <p className="text-sm font-bold text-slate-800 dark:text-white">
+                      {activeConv.name}
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Henüz mesaj yok — merhaba diyerek sohbeti başlat!
+                    </p>
                   </div>
                 ) : (
-                  messages.map((msg) => {
+                  messages.map((msg, idx) => {
                     const isMine = msg.senderId === data.user.id;
+                    const prev = messages[idx - 1];
+                    const sameSenderPrev = prev && prev.senderId === msg.senderId;
+
                     return (
                       <div
                         key={msg.id}
-                        className={cn("flex flex-col", isMine ? "items-end" : "items-start")}
+                        className={cn(
+                          "flex flex-col",
+                          isMine ? "items-end" : "items-start",
+                          sameSenderPrev ? "mt-0.5" : "mt-2.5"
+                        )}
                       >
-                        {!isMine && activeConv.scope !== "DIRECT" && (
-                          <span className="mb-1 px-1 text-[11px] font-semibold text-slate-500">
+                        {!isMine && !sameSenderPrev && activeConv.scope !== "DIRECT" && (
+                          <span className="mb-1 px-2 text-[10px] font-bold text-[#4D8DBA] dark:text-[#97D7FF]">
                             {msg.senderName}
                           </span>
                         )}
                         <div
                           className={cn(
-                            "max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm sm:max-w-[70%]",
+                            "max-w-[80%] rounded-[22px] px-4 py-2.5 text-sm shadow-sm transition-opacity sm:max-w-[68%]",
                             isMine
-                              ? "rounded-br-md bg-brand-600 text-white"
-                              : "rounded-bl-md border border-slate-200 bg-white text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+                              ? "rounded-br-md bg-[#086288] text-white"
+                              : "rounded-bl-md border border-[#4D8DBA]/25 bg-white text-slate-900 dark:border-[#97D7FF]/15 dark:bg-[#072B40] dark:text-white",
+                            msg.optimistic && "opacity-75"
                           )}
                         >
                           {msg.lessonCall && (
                             <div
                               className={cn(
-                                "mb-2 rounded-xl border p-3",
+                                "mb-2 rounded-2xl border p-3",
                                 isMine
-                                  ? "border-white/25 bg-white/10"
-                                  : "border-emerald-200 bg-emerald-50/80 dark:border-emerald-800 dark:bg-emerald-950/40"
+                                  ? "border-[#97D7FF]/35 bg-white/10"
+                                  : "border-[#4D8DBA]/30 bg-[#97D7FF]/18 dark:border-[#97D7FF]/25 dark:bg-[#086288]/50"
                               )}
                             >
-                              <div className="flex items-center gap-2 font-semibold">
-                                <PhoneCall className="h-4 w-4 shrink-0" />
+                              <div className="flex items-center gap-2 text-xs font-extrabold">
+                                <PhoneCall className="h-4 w-4 shrink-0 text-[#FFEFC4]" />
                                 <span>Canlı Ders Çağrısı</span>
                               </div>
-                              <p className="mt-1 text-xs opacity-90">
+                              <p className="mt-1 text-xs opacity-95">
                                 {msg.lessonCall.eventTitle}
                               </p>
                               <button
                                 type="button"
                                 onClick={() => handleEnterEventFromCall(msg.lessonCall!.eventId)}
                                 className={cn(
-                                  "mt-2.5 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                                  "mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition",
                                   isMine
-                                    ? "bg-white text-brand-700 hover:bg-brand-50"
-                                    : "bg-emerald-600 text-white hover:bg-emerald-700"
+                                    ? "bg-[#FFEFC4] text-[#086288] hover:bg-white"
+                                    : "bg-[#086288] text-[#FFEFC4] hover:bg-[#064E6D] dark:bg-[#4D8DBA] dark:text-white"
                                 )}
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />
@@ -630,8 +795,8 @@ export default function ContactPage() {
                               className={cn(
                                 "mb-2 flex items-center gap-2.5 rounded-xl border p-2.5 transition",
                                 isMine
-                                  ? "border-white/25 bg-white/15 hover:bg-white/20"
-                                  : "border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                                  ? "border-white/25 bg-white/12 hover:bg-white/20"
+                                  : "border-[#4D8DBA]/25 bg-[#F4F9FD] hover:bg-[#97D7FF]/20 dark:border-[#97D7FF]/20 dark:bg-[#051F2E]"
                               )}
                             >
                               <FileText className="h-5 w-5 shrink-0" />
@@ -648,11 +813,12 @@ export default function ContactPage() {
                           {msg.body && <p className="whitespace-pre-wrap break-words">{msg.body}</p>}
                           <div
                             className={cn(
-                              "mt-1 text-right text-[10px]",
-                              isMine ? "text-white/75" : "text-slate-400"
+                              "mt-1 flex items-center justify-end gap-1 text-[10px]",
+                              isMine ? "text-[#97D7FF]" : "text-slate-400"
                             )}
                           >
-                            {formatClock(msg.createdAt)}
+                            {msg.optimistic ? <Clock className="h-2.5 w-2.5" /> : null}
+                            <span>{formatClock(msg.createdAt)}</span>
                           </div>
                         </div>
                       </div>
@@ -662,63 +828,63 @@ export default function ContactPage() {
                 <div ref={bottomRef} />
               </div>
 
-              {/* Composer */}
+              {/* Instagram Web Pill Composer */}
               <form
                 onSubmit={handleSendText}
-                className="flex items-center gap-2 border-t border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900"
+                className="border-t border-[#4D8DBA]/18 bg-white/95 px-3 py-2.5 dark:border-[#97D7FF]/12 dark:bg-[#051F2E]/95"
               >
-                {canSendPdf && (
-                  <>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="application/pdf"
-                      className="hidden"
-                      onChange={handleUploadPdf}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      disabled={uploadingPdf}
-                      onClick={() => fileInputRef.current?.click()}
-                      title="PDF Materyali Gönder"
-                      aria-label="PDF Materyali Gönder"
-                    >
-                      {uploadingPdf ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Paperclip className="h-4 w-4" />
-                      )}
-                    </Button>
-                  </>
-                )}
-
-                <input
-                  type="text"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={
-                    isStaff
-                      ? "Mesaj yazın veya PDF ekleyin..."
-                      : "Mesajınızı yazın (yalnızca metin)..."
-                  }
-                  className="h-11 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="icon"
-                  disabled={!text.trim() || sending}
-                  aria-label="Gönder"
-                >
-                  {sending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
+                <div className="flex items-center gap-2 rounded-full border border-[#4D8DBA]/35 bg-[#F4F9FD] px-2.5 py-1.5 dark:border-[#97D7FF]/25 dark:bg-[#03141E]">
+                  {canSendPdf && (
+                    <>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="application/pdf"
+                        className="hidden"
+                        onChange={handleUploadPdf}
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingPdf}
+                        onClick={() => fileInputRef.current?.click()}
+                        title="PDF Materyali Gönder"
+                        aria-label="PDF Materyali Gönder"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#086288] transition hover:bg-[#97D7FF]/30 dark:text-[#97D7FF] dark:hover:bg-[#086288]/50"
+                      >
+                        {uploadingPdf ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Paperclip className="h-4 w-4" />
+                        )}
+                      </button>
+                    </>
                   )}
-                </Button>
+
+                  <input
+                    type="text"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder={
+                      isStaff ? "Mesaj yaz veya PDF ekle..." : "Mesaj yaz..."
+                    }
+                    className="h-9 flex-1 bg-transparent px-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={!text.trim()}
+                    aria-label="Gönder"
+                    className={cn(
+                      "inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3.5 text-xs font-extrabold transition",
+                      text.trim()
+                        ? "bg-[#086288] text-[#FFEFC4] hover:bg-[#064E6D] dark:bg-[#4D8DBA] dark:text-white"
+                        : "text-slate-400 opacity-50"
+                    )}
+                  >
+                    <span>Gönder</span>
+                    <Send className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </form>
             </>
           )}
@@ -759,11 +925,11 @@ export default function ContactPage() {
                       className={cn(
                         "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition",
                         chosen
-                          ? "border-brand-500 bg-brand-50/70 dark:bg-brand-950/40"
-                          : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                          ? "border-[#086288] bg-[#97D7FF]/25 dark:border-[#97D7FF] dark:bg-[#086288]/50"
+                          : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-[#072B40]"
                       )}
                     >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FFEFC4] text-[#086288]">
                         {evt.delivery === "GOOGLE_MEET" ? (
                           <Video className="h-4 w-4" />
                         ) : evt.delivery === "INTERNAL_GAME" ? (
@@ -776,9 +942,9 @@ export default function ContactPage() {
                         <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
                           {evt.title}
                         </p>
-                        <p className="truncate text-xs text-slate-500">
+                        <p className="truncate text-xs text-slate-500 dark:text-[#97D7FF]/80">
                           {evt.delivery === "GOOGLE_MEET"
-                            ? "Google Meet"
+                            ? "Canlı Ders (Meet / Zoom)"
                             : evt.delivery === "SPEAKING_ROOM"
                               ? "Speaking Club Odası"
                               : "Oyun Alanı"}

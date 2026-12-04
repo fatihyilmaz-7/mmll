@@ -7,3 +7,4 @@ export * from "./modal";
 export * from "./skeleton";
 export * from "./toast";
 export * from "./error-boundary";
+export * from "./passcode-box";

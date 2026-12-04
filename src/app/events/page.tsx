@@ -18,7 +18,7 @@ import {
   Upload,
   Users,
 } from "lucide-react";
-import { Badge, Button, Card, Modal, useToast } from "@/components/ui";
+import { Badge, Button, Card, Modal, PasscodeCopyBox, detectMeetingProvider, useToast } from "@/components/ui";
 import { EventCreateModal } from "@/components/events/event-create-modal";
 import {
   usePlatform,
@@ -81,32 +81,39 @@ export default function EventsPage() {
     return <div className="h-48 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />;
   }
 
-  const handleJoin = async (event: EventDTO) => {
-    await fetch("/api/platform/events", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "join", eventId: event.id }),
-    });
-    await refresh();
-
+  const handleJoin = (event: EventDTO) => {
+    // Open external live link synchronously in click gesture so Safari/iOS never blocks it
     if (event.delivery === "GOOGLE_MEET") {
       window.open(event.targetLink, "_blank", "noopener,noreferrer");
-    } else if (event.delivery === "SPEAKING_ROOM") {
-      const roomId = event.targetLink.startsWith("room:")
-        ? event.targetLink.replace("room:", "")
-        : event.targetLink;
-      if (roomId) {
-        await fetch("/api/platform/speaking", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "join", roomId, isMuted: preJoinMicMuted }),
-        });
-        await refresh();
-      }
-      setSpeakingSheetOpen(true);
-    } else {
-      router.push(`/games?play=${encodeURIComponent(event.targetLink)}`);
     }
+
+    void (async () => {
+      await fetch("/api/platform/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "join", eventId: event.id }),
+      }).catch(() => null);
+
+      if (event.delivery === "SPEAKING_ROOM") {
+        const roomId = event.targetLink.startsWith("room:")
+          ? event.targetLink.replace("room:", "")
+          : event.targetLink;
+        if (roomId) {
+          await fetch("/api/platform/speaking", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "join", roomId, isMuted: preJoinMicMuted }),
+          }).catch(() => null);
+        }
+        await refresh();
+        setSpeakingSheetOpen(true);
+      } else if (event.delivery !== "GOOGLE_MEET") {
+        await refresh();
+        router.push(`/games?play=${encodeURIComponent(event.targetLink)}`);
+      } else {
+        void refresh();
+      }
+    })();
   };
 
   const handleDeleteConfirmed = async () => {
@@ -303,9 +310,9 @@ export default function EventsPage() {
                     })}
                   </span>
 
-                  <span className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-lg bg-white/95 px-2.5 py-0.5 text-[10px] font-bold text-slate-800 dark:bg-slate-900/95 dark:text-slate-100">
+                  <span className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-lg bg-[#FFEFC4] px-2.5 py-0.5 text-[10px] font-extrabold text-[#086288] shadow-sm">
                     {event.delivery === "GOOGLE_MEET"
-                      ? "Google Meet"
+                      ? detectMeetingProvider(event.targetLink)
                       : event.delivery === "SPEAKING_ROOM"
                         ? "Speaking Club"
                         : "2D / Platform Oyunu"}
@@ -394,6 +401,13 @@ export default function EventsPage() {
                         </select>
                       ) : null}
                     </div>
+
+                    {event.delivery === "GOOGLE_MEET" && event.meetingPasscode ? (
+                      <PasscodeCopyBox
+                        passcode={event.meetingPasscode}
+                        label="Canlı ders şifresi / katılım kodu"
+                      />
+                    ) : null}
 
                     {/* Homework PDF & Interactive Submission Section */}
                     {event.homework ? (
@@ -546,14 +560,14 @@ export default function EventsPage() {
                     ) : null}
 
                     <Button
-                      variant="accent"
+                      variant="primary"
                       className="w-full gap-1.5"
                       disabled={event.status === "cancelled"}
-                      onClick={() => void handleJoin(event)}
+                      onClick={() => handleJoin(event)}
                     >
                       <ExternalLink className="h-4 w-4" />
                       {event.delivery === "GOOGLE_MEET"
-                        ? "Google Meet'e Katıl"
+                        ? `${detectMeetingProvider(event.targetLink)} ile Katıl`
                         : event.delivery === "SPEAKING_ROOM"
                           ? "Speaking Odasına Gir"
                           : "Oyun Etkinliğine Başla"}

@@ -2,25 +2,35 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
   Calendar,
+  ExternalLink,
+  FileText,
   Flame,
   Gamepad2,
   MessageCircle,
   Mic,
+  Plus,
   Radio,
   Sparkles,
   Target,
-  Trophy,
   Users,
+  Video,
 } from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  PasscodeCopyBox,
+  detectMeetingProvider,
+} from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
-import { usePlatform } from "@/lib/platform/platform-context";
+import { usePlatform, type EventDTO } from "@/lib/platform/platform-context";
 
 const TOPIC_DEFAULT_SVG: Record<string, string> = {
   GAME: "/assets/event-defaults/game.svg",
@@ -30,21 +40,31 @@ const TOPIC_DEFAULT_SVG: Record<string, string> = {
 };
 
 export default function HomePage() {
+  const router = useRouter();
   const { t } = useI18n();
-  const { data, loading, setSpeakingSheetOpen } = usePlatform();
+  const {
+    data,
+    loading,
+    isStaff,
+    setSpeakingSheetOpen,
+    preJoinMicMuted,
+    refresh,
+  } = usePlatform();
 
   if (loading || !data) {
     return (
-      <div className="animate-pulse space-y-5">
-        <div className="h-52 rounded-[26px] bg-slate-200/60 dark:bg-white/[0.05]" />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="h-44 rounded-[22px] bg-slate-200/60 dark:bg-white/[0.05] md:col-span-2" />
-          <div className="h-44 rounded-[22px] bg-slate-200/60 dark:bg-white/[0.05]" />
-        </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 rounded-[20px] bg-slate-200/60 dark:bg-white/[0.05]" />
+      <div className="mx-auto max-w-[980px] animate-pulse space-y-5">
+        <div className="flex gap-4 overflow-hidden py-2">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-16 w-16 shrink-0 rounded-full bg-[#4D8DBA]/20" />
           ))}
+        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,620px)_310px]">
+          <div className="space-y-4">
+            <div className="h-80 rounded-[22px] bg-[#4D8DBA]/15" />
+            <div className="h-48 rounded-[22px] bg-[#4D8DBA]/15" />
+          </div>
+          <div className="hidden h-72 rounded-[22px] bg-[#4D8DBA]/15 lg:block" />
         </div>
       </div>
     );
@@ -52,8 +72,6 @@ export default function HomePage() {
 
   const { user, speakingRooms, events, myGameResults, recentLogs, vocabulary, completedLessons } =
     data;
-  const top3Rooms = speakingRooms.slice(0, 3);
-  const nextEvent = events[0];
 
   const totalAttempts = myGameResults.length;
   const totalMinutes = Math.round(
@@ -64,352 +82,454 @@ export default function HomePage() {
       ? Math.round(myGameResults.reduce((s, r) => s + r.accuracyPct, 0) / totalAttempts)
       : 0;
 
+  const handleJoinEventFromFeed = (event: EventDTO) => {
+    if (event.delivery === "GOOGLE_MEET") {
+      window.open(event.targetLink, "_blank", "noopener,noreferrer");
+    }
+
+    void (async () => {
+      await fetch("/api/platform/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "join", eventId: event.id }),
+      }).catch(() => null);
+
+      if (event.delivery === "SPEAKING_ROOM") {
+        const roomId = event.targetLink.startsWith("room:")
+          ? event.targetLink.replace("room:", "")
+          : event.targetLink;
+        if (roomId) {
+          await fetch("/api/platform/speaking", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "join", roomId, isMuted: preJoinMicMuted }),
+          }).catch(() => null);
+        }
+        await refresh();
+        setSpeakingSheetOpen(true);
+      } else if (event.delivery !== "GOOGLE_MEET") {
+        router.push(`/games?play=${encodeURIComponent(event.targetLink)}`);
+      } else {
+        void refresh();
+      }
+    })();
+  };
+
   return (
-    <div className="space-y-6">
-      {/* 1. COASTAL SPEAKING CLUB STAGE — PRIMARY HERO */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-[#086288] dark:text-[#97D7FF]">
-            <Mic className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
-            {t("home.speakingClubsTitle")}
-            <Badge variant="live">{t("home.speakingClubsLive")}</Badge>
-          </h2>
-          <button
-            type="button"
-            onClick={() => setSpeakingSheetOpen(true)}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#086288] transition hover:text-[#4D8DBA] dark:text-[#97D7FF]"
-          >
-            {t("home.seeAllClubs")} ({speakingRooms.length})
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+    <div className="mx-auto grid max-w-[980px] grid-cols-1 justify-center gap-8 lg:grid-cols-[minmax(0,620px)_310px]">
+      {/* CENTERED INSTAGRAM FEED COLUMN */}
+      <div className="min-w-0 space-y-5">
+        {/* 1. STORIES TRAY — SPEAKING CLUB LIVE ROOMS */}
+        <section aria-label={t("home.speakingClubsTitle")}>
+          <div className="studio-card flex items-center gap-4 overflow-x-auto px-4 py-3.5">
+            {isStaff ? (
+              <button
+                type="button"
+                onClick={() => setSpeakingSheetOpen(true)}
+                className="flex w-16 shrink-0 flex-col items-center gap-1.5 text-center group"
+              >
+                <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-[#086288] bg-[#97D7FF]/20 text-[#086288] transition group-hover:scale-105 dark:border-[#97D7FF] dark:bg-[#086288]/40 dark:text-[#FFEFC4]">
+                  <Plus className="h-6 w-6" />
+                </span>
+                <span className="w-full truncate text-[11px] font-semibold text-slate-700 dark:text-[#B9DCF2]">
+                  Oda Aç
+                </span>
+              </button>
+            ) : null}
 
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => setSpeakingSheetOpen(true)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setSpeakingSheetOpen(true);
-            }
-          }}
-          className="studio-card studio-card-hover group relative cursor-pointer overflow-hidden border-[#4D8DBA]/35 bg-gradient-to-br from-white via-[#F4FAFE] to-[#FFEFC4]/35 p-5 dark:border-[#97D7FF]/25 dark:from-[#083B54] dark:via-[#052333] dark:to-[#041824]"
-        >
-          {/* Ambient radial glow inside hero */}
-          <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-[#97D7FF]/30 blur-3xl transition group-hover:bg-[#97D7FF]/45 dark:bg-[#4D8DBA]/25" />
+            {speakingRooms.map((room) => (
+              <button
+                key={room.id}
+                type="button"
+                onClick={() => setSpeakingSheetOpen(true)}
+                className="group relative flex w-16 shrink-0 flex-col items-center gap-1.5 text-center"
+              >
+                <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#FFEFC4] p-[2.5px] transition group-hover:scale-105">
+                  <span className="flex h-full w-full items-center justify-center rounded-full bg-white text-[#086288] dark:bg-[#051F2E] dark:text-[#97D7FF]">
+                    {room.meetingUrl ? (
+                      <Video className="h-5 w-5" />
+                    ) : (
+                      <Radio className="h-5 w-5 animate-pulse" />
+                    )}
+                  </span>
+                  <span className="tabular-nums absolute -bottom-1 rounded-full bg-[#086288] px-1.5 py-0.5 text-[9px] font-extrabold text-[#FFEFC4] ring-2 ring-white dark:ring-[#051F2E]">
+                    {room.activeCount} kişi
+                  </span>
+                </span>
+                <span className="w-full truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                  {room.title}
+                </span>
+              </button>
+            ))}
 
-          <div className="relative flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#086288] to-[#4D8DBA] text-[#FFEFC4] shadow-glow ring-1 ring-[#97D7FF]/40">
-                <Radio className="h-5 w-5" />
+            {/* Quick Story Shortcuts */}
+            <Link
+              href="/games"
+              className="group flex w-16 shrink-0 flex-col items-center gap-1.5 text-center"
+            >
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-[#4D8DBA] to-[#97D7FF] p-[2.5px] transition group-hover:scale-105">
+                <span className="flex h-full w-full items-center justify-center rounded-full bg-white text-[#086288] dark:bg-[#051F2E] dark:text-[#FFEFC4]">
+                  <Gamepad2 className="h-5 w-5" />
+                </span>
+              </span>
+              <span className="w-full truncate text-[11px] font-semibold text-slate-700 dark:text-[#B9DCF2]">
+                2D Arcade
+              </span>
+            </Link>
+
+            <Link
+              href="/learn"
+              className="group flex w-16 shrink-0 flex-col items-center gap-1.5 text-center"
+            >
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-[#086288] to-[#FFEFC4] p-[2.5px] transition group-hover:scale-105">
+                <span className="flex h-full w-full items-center justify-center rounded-full bg-white text-[#086288] dark:bg-[#051F2E] dark:text-[#97D7FF]">
+                  <BookOpen className="h-5 w-5" />
+                </span>
+              </span>
+              <span className="w-full truncate text-[11px] font-semibold text-slate-700 dark:text-[#B9DCF2]">
+                Akademi
+              </span>
+            </Link>
+          </div>
+        </section>
+
+        {/* 2. SPEAKING CLUB LOBBY SUMMARY POST */}
+        <Card className="overflow-hidden p-0">
+          <div className="flex items-center justify-between px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-[#086288] via-[#4D8DBA] to-[#97D7FF] text-[#FFEFC4]">
+                <Mic className="h-4 w-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2.5">
-                  <p className="text-base font-black tracking-tight text-slate-900 dark:text-white">
-                    En Aktif 3 Speaking Club Odası
-                  </p>
-                  {/* Animated Audio Equalizer Bars */}
-                  <span className="flex h-4 items-end gap-0.5" aria-hidden="true">
-                    <span className="h-3.5 w-1 origin-bottom animate-eq-bar rounded-full bg-[#086288] dark:bg-[#97D7FF]" />
-                    <span
-                      className="h-4 w-1 origin-bottom animate-eq-bar rounded-full bg-[#4D8DBA]"
-                      style={{ animationDelay: "0.2s" }}
-                    />
-                    <span
-                      className="h-2.5 w-1 origin-bottom animate-eq-bar rounded-full bg-[#086288] dark:bg-[#FFEFC4]"
-                      style={{ animationDelay: "0.45s" }}
-                    />
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-[#97D7FF]/85">
-                  Meet / Zoom bağlantısı, oda şifresi ve ses lobisi için dokun
+                <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                  Speaking Club Canlı Odaları
+                </p>
+                <p className="text-[11px] text-[#4D8DBA] dark:text-[#97D7FF]">
+                  Meet / Zoom linki, oda şifresi ve konuşma kartları
                 </p>
               </div>
             </div>
-
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#086288] px-4 py-2 text-xs font-extrabold text-[#FFEFC4] shadow-glow ring-1 ring-inset ring-[#97D7FF]/30 transition group-hover:scale-[1.03] dark:bg-[#4D8DBA] dark:text-white">
-              Lobiye Gir
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </span>
+            <Badge variant="live">{speakingRooms.length} ODA</Badge>
           </div>
 
-          {top3Rooms.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-[#4D8DBA]/35 bg-[#97D7FF]/10 p-4 text-center text-xs text-slate-600 dark:text-[#B9DCF2]">
-              Henüz açık sesli oda yok — lobiye girip ilk konuşma odasını açabilirsiniz.
-            </div>
-          ) : (
-            <div className="relative mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-3">
-              {top3Rooms.map((room, index) => (
-                <div
-                  key={room.id}
-                  className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#4D8DBA]/25 bg-white/85 p-3.5 backdrop-blur-md transition group-hover:border-[#086288]/40 dark:border-[#97D7FF]/15 dark:bg-[#03141E]/65"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="tabular-nums flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FFEFC4] text-xs font-black text-[#086288] ring-1 ring-inset ring-[#E0AE42]/30 dark:bg-[#086288] dark:text-[#FFEFC4] dark:ring-[#97D7FF]/25">
-                      #{index + 1}
-                    </span>
+          <div className="border-y border-[#4D8DBA]/15 bg-[#F4F9FD]/60 px-4 py-3 dark:border-[#97D7FF]/10 dark:bg-[#03141E]/55">
+            {speakingRooms.length === 0 ? (
+              <p className="py-3 text-center text-xs text-slate-500 dark:text-[#B9DCF2]">
+                Henüz açık Speaking Club odası yok — lobiye girerek hemen başlatabilirsin.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {speakingRooms.slice(0, 3).map((room) => (
+                  <div
+                    key={room.id}
+                    onClick={() => setSpeakingSheetOpen(true)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") setSpeakingSheetOpen(true);
+                    }}
+                    className="flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border border-[#4D8DBA]/25 bg-white px-3.5 py-2.5 transition hover:border-[#086288] dark:border-[#97D7FF]/15 dark:bg-[#072B40]"
+                  >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                        {room.title}
-                      </p>
-                      <p className="truncate text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
-                        {room.teachers[0]?.name || "Eğitmen bekleniyor"} · {room.topic}
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                          {room.title}
+                        </span>
+                        <span className="rounded-full bg-[#FFEFC4] px-2 py-0.5 text-[10px] font-bold text-[#086288]">
+                          {room.level}
+                        </span>
+                      </div>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-[#B9DCF2]">
+                        {room.topic}
                       </p>
                     </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#086288] dark:text-[#97D7FF]">
+                      <Users className="h-3.5 w-3.5" />
+                      {room.activeCount}
+                    </span>
                   </div>
-                  <span className="tabular-nums flex shrink-0 items-center gap-1 rounded-xl bg-[#97D7FF]/30 px-2 py-1 text-xs font-bold text-[#086288] dark:bg-[#086288]/60 dark:text-[#97D7FF]">
-                    <Users className="h-3.5 w-3.5" />
-                    {room.activeCount}
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between px-4 py-3">
+            <button
+              type="button"
+              onClick={() => setSpeakingSheetOpen(true)}
+              className="text-xs font-extrabold text-[#086288] hover:underline dark:text-[#97D7FF]"
+            >
+              Tüm Odaları Gör & Bağlan →
+            </button>
+            <Button size="sm" onClick={() => setSpeakingSheetOpen(true)}>
+              Lobiye Gir
+            </Button>
+          </div>
+        </Card>
+
+        {/* 3. INSTAGRAM FEED POSTS — EVENTS & LIVE LESSONS */}
+        {events.length === 0 ? (
+          <Card className="p-6 text-center">
+            <Calendar className="mx-auto h-8 w-8 text-[#4D8DBA]" />
+            <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
+              Planlanmış Etkinlik Bulunmuyor
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-[#B9DCF2]">
+              Akademi ve 2D Oyun Alanı üzerinden pratik yapmaya devam edebilirsin.
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              <Link href="/learn">
+                <Button size="sm">Akademiye Git</Button>
+              </Link>
+              <Link href="/events">
+                <Button size="sm" variant="outline">
+                  Etkinlikler
+                </Button>
+              </Link>
+            </div>
+          </Card>
+        ) : (
+          events.slice(0, 6).map((evt) => (
+            <Card key={evt.id} className="overflow-hidden p-0">
+              {/* Post Header */}
+              <div className="flex items-center justify-between gap-2 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar fallback={evt.creatorName} size="sm" isOnline />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                      {evt.creatorName}
+                    </p>
+                    <p className="truncate text-[10px] text-slate-500 dark:text-[#97D7FF]/80">
+                      {new Date(evt.startsAt).toLocaleString("tr-TR")}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant={evt.status === "live" ? "live" : "default"}>
+                    {evt.status === "live" ? "CANLI" : evt.topic}
+                  </Badge>
+                </div>
+              </div>
+
+              {/* Post Media */}
+              <div className="relative bg-[#041D2B]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={evt.coverImageUrl || TOPIC_DEFAULT_SVG[evt.topic]}
+                  alt={evt.title}
+                  className="aspect-[16/9] w-full object-cover"
+                />
+                <span className="absolute bottom-3 left-3 rounded-full bg-[#FFEFC4] px-3 py-1 text-[10px] font-extrabold text-[#086288] shadow">
+                  {evt.delivery === "GOOGLE_MEET"
+                    ? detectMeetingProvider(evt.targetLink)
+                    : evt.delivery === "SPEAKING_ROOM"
+                      ? "Speaking Club"
+                      : "2D Arcade"}
+                </span>
+              </div>
+
+              {/* Post Actions & Optional Copyable Passcode */}
+              <div className="space-y-3 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => handleJoinEventFromFeed(evt)}
+                    className="gap-1.5"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {evt.delivery === "GOOGLE_MEET"
+                      ? `${detectMeetingProvider(evt.targetLink)} ile Katıl`
+                      : "Etkinliğe Gir"}
+                  </Button>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-[#97D7FF]">
+                    {evt.participantCount} katılımcı
                   </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
 
-      {/* 2. ASYMMETRIC BENTO SPOTLIGHT: LEARNER PROFILE & 2D ARCADE SHOWCASE */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="relative overflow-hidden p-5 lg:col-span-2">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-primary-500/15 blur-3xl" />
-          <div className="relative flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold uppercase tracking-widest text-primary-600 dark:text-primary-400">
-                {t("home.greeting")}
-              </p>
-              <h2 className="mt-1 truncate text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-                {user.name}
-              </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Hedef Dil:{" "}
-                <strong className="text-slate-800 dark:text-slate-200">{user.targetLanguage}</strong>{" "}
-                · Seviye Yolculuğu:{" "}
-                <strong className="text-primary-600 dark:text-primary-300">
-                  {user.currentLevel} → {user.targetLevel}
-                </strong>
+                {evt.delivery === "GOOGLE_MEET" && evt.meetingPasscode ? (
+                  <PasscodeCopyBox
+                    passcode={evt.meetingPasscode}
+                    label="Ders şifresi / katılım kodu"
+                  />
+                ) : null}
+
+                <div>
+                  <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {evt.title}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-[#B9DCF2]">
+                    {evt.description}
+                  </p>
+                </div>
+
+                {evt.homework ? (
+                  <Link
+                    href="/events"
+                    className="flex items-center justify-between rounded-xl border border-[#4D8DBA]/25 bg-[#FFEFC4]/55 px-3 py-2 text-xs font-semibold text-[#086288] dark:border-[#FFEFC4]/20 dark:bg-[#FFEFC4]/12 dark:text-[#FFEFC4]"
+                  >
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                      Ödev: {evt.homework.title}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                  </Link>
+                ) : null}
+              </div>
+            </Card>
+          ))
+        )}
+
+        {/* 4. ARCADE SPOTLIGHT CARD */}
+        <Link href="/games" className="block">
+          <div className="bento-card flex items-center justify-between gap-4 bg-gradient-to-r from-[#086288] via-[#2677A0] to-[#4D8DBA] p-5 text-white shadow-glow">
+            <div>
+              <span className="rounded-full bg-[#FFEFC4] px-2.5 py-0.5 text-[10px] font-extrabold text-[#086288]">
+                10 İnteraktif Oyun · 60 FPS Canvas
+              </span>
+              <h3 className="mt-2 text-lg font-black tracking-tight">
+                Game Space — 2D Arcade & Bloklar
+              </h3>
+              <p className="mt-0.5 text-xs text-[#97D7FF]">
+                {totalAttempts > 0
+                  ? `%${avgAccuracy} doğruluk · ${totalMinutes} dk pratik süresi`
+                  : "Super Word Quest, Tetris ve Block Blast ile hatalarını sıfırla."}
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="default" className="tabular-nums px-3 py-1 text-xs">
-                <Sparkles className="h-3.5 w-3.5" />
-                {user.xpPoints} XP
-              </Badge>
-              <Badge variant="success" className="tabular-nums px-3 py-1 text-xs">
-                <Flame className="h-3.5 w-3.5" />
-                {user.streakDays} Günlük Seri
-              </Badge>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFC4] text-[#086288]">
+              <Gamepad2 className="h-6 w-6" />
+            </div>
+          </div>
+        </Link>
+      </div>
+
+      {/* RIGHT INSTAGRAM ACCOUNT & CONTEXT SIDEBAR (DESKTOP) */}
+      <aside className="hidden space-y-5 lg:block">
+        {/* Account Switcher Summary Card */}
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <Avatar src={user.avatarUrl || undefined} fallback={user.name} size="md" isOnline />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
+                {user.name}
+              </p>
+              <p className="truncate text-xs text-[#4D8DBA] dark:text-[#97D7FF]">
+                {user.currentLevel} → {user.targetLevel} · {user.targetLanguage}
+              </p>
+            </div>
+            <Link
+              href="/profile"
+              className="text-xs font-extrabold text-[#086288] hover:underline dark:text-[#97D7FF]"
+            >
+              Profil
+            </Link>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-[#FFEFC4]/70 px-3 py-2 dark:bg-[#FFEFC4]/15">
+              <p className="text-[10px] font-bold uppercase text-[#086288] dark:text-[#FFEFC4]">
+                XP Puanı
+              </p>
+              <p className="tabular-nums flex items-center gap-1 text-base font-black text-[#086288] dark:text-[#FFEFC4]">
+                <Sparkles className="h-4 w-4" />
+                {user.xpPoints}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#97D7FF]/25 px-3 py-2 dark:bg-[#086288]/55">
+              <p className="text-[10px] font-bold uppercase text-[#086288] dark:text-[#97D7FF]">
+                Seri
+              </p>
+              <p className="tabular-nums flex items-center gap-1 text-base font-black text-[#086288] dark:text-white">
+                <Flame className="h-4 w-4 text-amber-500" />
+                {user.streakDays} gün
+              </p>
             </div>
           </div>
 
-          <div className="relative mt-4 rounded-2xl border border-[#E0AE42]/30 bg-[#FFEFC4]/60 px-4 py-3 dark:border-[#FFEFC4]/25 dark:bg-[#FFEFC4]/10">
-            <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#086288] dark:text-[#FFEFC4]">
-              <Target className="h-3.5 w-3.5" />
-              İlk 3 Aylık Hedefin
+          <div className="mt-3 rounded-xl border border-[#4D8DBA]/20 bg-[#F4F9FD] p-3 text-xs dark:border-[#97D7FF]/12 dark:bg-[#03141E]">
+            <p className="flex items-center gap-1 text-[10px] font-bold uppercase text-[#086288] dark:text-[#FFEFC4]">
+              <Target className="h-3.5 w-3.5" /> 3 Aylık Hedef
             </p>
-            <p className="mt-1 text-xs font-medium text-slate-800 dark:text-[#F1F8FC]">
-              {user.threeMonthGoal || "Profilinden ilk 3 aylık öğrenme hedefini belirleyebilirsin."}
+            <p className="mt-1 line-clamp-2 text-slate-700 dark:text-[#B9DCF2]">
+              {user.threeMonthGoal || "Profilinden 3 aylık hedefini belirleyebilirsin."}
             </p>
           </div>
         </Card>
 
-        {/* Featured 2D Game Arcade Tile */}
-        <Link href="/games" className="block">
-          <div className="bento-card flex h-full flex-col justify-between overflow-hidden border-[#97D7FF]/30 bg-gradient-to-br from-[#086288] via-[#2677A0] to-[#4D8DBA] p-5 text-white shadow-glow">
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-[#FFEFC4] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#086288]">
-                60 FPS 2D Arcade
-              </span>
-              <Gamepad2 className="h-6 w-6 text-[#FFEFC4]" />
-            </div>
-            <div className="my-3">
-              <h3 className="text-lg font-black tracking-tight">Super Word Quest & Bloklar</h3>
-              <p className="mt-1 text-xs text-[#97D7FF]">
-                10 interaktif oyun: 2D Mario Platformer, Tetris Blokları, 8×8 Block Blast ve dahası.
-              </p>
-            </div>
-            <div className="flex items-center justify-between border-t border-white/20 pt-3 text-xs font-bold text-[#FFEFC4]">
-              <span className="tabular-nums">
-                {totalAttempts > 0 ? `%${avgAccuracy} doğruluk · ${totalMinutes} dk` : "Hemen Oyna"}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                Aç <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </div>
-          </div>
-        </Link>
-      </div>
-
-      {/* 3. BENTO NAVIGATION TILES */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Link href="/learn">
-          <div className="bento-card flex h-full flex-col justify-between p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#086288] to-[#4D8DBA] text-[#FFEFC4] shadow-sm">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white">Akademi & SRS</p>
-              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
-                {completedLessons.length} modül · {vocabulary.length} kelime
-              </p>
-            </div>
-          </div>
-        </Link>
-
-        <Link href="/events">
-          <div className="bento-card flex h-full flex-col justify-between p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFEFC4] text-[#086288] ring-1 ring-inset ring-[#E0AE42]/35 dark:bg-[#FFEFC4]/15 dark:text-[#FFEFC4]">
-              <Calendar className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white">{t("nav.events")}</p>
-              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
-                {events.length} aktif etkinlik
-              </p>
-            </div>
-          </div>
-        </Link>
-
-        <Link href="/contact">
-          <div className="bento-card flex h-full flex-col justify-between p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#97D7FF]/35 text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/30 dark:bg-[#4D8DBA]/25 dark:text-[#97D7FF]">
-              <MessageCircle className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white">{t("nav.contact")}</p>
-              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
-                {data.teachers.length} eğitmen · {data.classes.length + data.groups.length} grup
-              </p>
-            </div>
-          </div>
-        </Link>
-
-        <Link href="/profile">
-          <div className="bento-card flex h-full flex-col justify-between p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#4D8DBA]/20 text-[#086288] ring-1 ring-inset ring-[#4D8DBA]/30 dark:bg-[#086288]/70 dark:text-[#FFEFC4]">
-              <Trophy className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white">{t("nav.profile")}</p>
-              <p className="tabular-nums mt-0.5 text-[11px] text-slate-500 dark:text-[#97D7FF]/80">
-                {user.streakDays} gün seri · {totalMinutes} dk
-              </p>
-            </div>
-          </div>
-        </Link>
-      </div>
-
-      {/* 4. UPCOMING EVENT + SUPABASE LIVE TELEMETRY STREAM */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {nextEvent ? (
-          <section className="space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Sıradaki Etkinliğin
-              </h3>
-              <Link href="/events" className="text-xs font-bold text-primary-600 hover:underline dark:text-primary-400">
-                Tümünü Gör →
-              </Link>
-            </div>
-            <Link href="/events">
-              <Card className="studio-card-hover overflow-hidden p-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={nextEvent.coverImageUrl || TOPIC_DEFAULT_SVG[nextEvent.topic]}
-                  alt={nextEvent.title}
-                  className="h-36 w-full object-cover"
-                />
-                <div className="space-y-1.5 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="default">{nextEvent.topic}</Badge>
-                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      {new Date(nextEvent.startsAt).toLocaleString("tr-TR")}
-                    </span>
-                  </div>
-                  <p className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    {nextEvent.title}
-                  </p>
-                  <p className="line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                    {nextEvent.description}
-                  </p>
-                </div>
-              </Card>
+        {/* Suggested Quick Navigation */}
+        <Card className="p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-xs font-bold text-slate-500 dark:text-[#97D7FF]">Hızlı Erişim</p>
+            <Link
+              href="/learn"
+              className="text-[11px] font-bold text-[#086288] hover:underline dark:text-[#FFEFC4]"
+            >
+              Akademi ({completedLessons.length})
             </Link>
-          </section>
-        ) : (
-          <section className="space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                CEFR Akademi & Seviye Testi
-              </h3>
-              <Link href="/learn" className="text-xs font-bold text-primary-600 hover:underline dark:text-primary-400">
-                Akademiye Git →
-              </Link>
-            </div>
-            <Link href="/learn">
-              <Card className="studio-card-hover flex flex-col justify-between gap-3 p-5">
-                <div>
-                  <Badge variant="default">A1 → C2 MÜFREDAT</Badge>
-                  <h4 className="mt-2.5 text-base font-extrabold text-slate-900 dark:text-white">
-                    Seviyeni Belirle & Akıllı Kelime Kartlarıyla Çalış
-                  </h4>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                    İnteraktif dilbilgisi dersleri, telaffuz örnekleri, seviye tespit sınavı ve oyun hatalarından beslenen SRS kelime defteri.
+          </div>
+          <div className="space-y-2.5 text-xs">
+            <Link
+              href="/contact"
+              className="flex items-center justify-between rounded-xl px-2 py-1.5 hover:bg-[#97D7FF]/20 dark:hover:bg-[#086288]/40"
+            >
+              <span className="inline-flex items-center gap-2 font-semibold text-slate-800 dark:text-white">
+                <MessageCircle className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
+                Doğrudan Mesajlar
+              </span>
+              <span className="text-[11px] font-bold text-[#4D8DBA]">Aç →</span>
+            </Link>
+            <Link
+              href="/events"
+              className="flex items-center justify-between rounded-xl px-2 py-1.5 hover:bg-[#97D7FF]/20 dark:hover:bg-[#086288]/40"
+            >
+              <span className="inline-flex items-center gap-2 font-semibold text-slate-800 dark:text-white">
+                <Calendar className="h-4 w-4 text-[#4D8DBA]" />
+                Tüm Etkinlikler
+              </span>
+              <span className="text-[11px] font-bold text-[#4D8DBA]">{events.length}</span>
+            </Link>
+            <Link
+              href="/learn"
+              className="flex items-center justify-between rounded-xl px-2 py-1.5 hover:bg-[#97D7FF]/20 dark:hover:bg-[#086288]/40"
+            >
+              <span className="inline-flex items-center gap-2 font-semibold text-slate-800 dark:text-white">
+                <BookOpen className="h-4 w-4 text-[#086288] dark:text-[#FFEFC4]" />
+                SRS Kelime Kartları
+              </span>
+              <span className="text-[11px] font-bold text-[#4D8DBA]">{vocabulary.length}</span>
+            </Link>
+          </div>
+        </Card>
+
+        {/* Live Telemetry Summary */}
+        <Card className="p-4">
+          <div className="mb-2.5 flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-white">
+              <Activity className="h-3.5 w-3.5 text-[#4D8DBA] dark:text-[#97D7FF]" />
+              Son Hareketler
+            </p>
+            <Badge variant="success">Live</Badge>
+          </div>
+          {recentLogs.length === 0 ? (
+            <p className="text-[11px] text-slate-400">Henüz kayıtlı hareket yok.</p>
+          ) : (
+            <div className="space-y-2">
+              {recentLogs.slice(0, 4).map((log) => (
+                <div key={log.id} className="border-b border-[#4D8DBA]/12 pb-2 last:border-none last:pb-0 dark:border-[#97D7FF]/10">
+                  <p className="line-clamp-1 text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                    {log.details}
+                  </p>
+                  <p className="font-mono text-[9px] text-slate-400">
+                    {new Date(log.created_at).toLocaleTimeString("tr-TR", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
                   </p>
                 </div>
-                <span className="text-xs font-bold text-primary-500 dark:text-primary-400">
-                  Hemen Başla →
-                </span>
-              </Card>
-            </Link>
-          </section>
-        )}
-
-        <section className="space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-              <Activity className="h-4 w-4 text-[#4D8DBA] dark:text-[#97D7FF]" />
-              Canlı Hareket Kayıtların
-            </h3>
-            <Badge variant="success">Supabase Live</Badge>
-          </div>
-          <Card className="divide-y divide-slate-200/70 p-0 dark:divide-white/[0.06]">
-            {recentLogs.length === 0 ? (
-              <p className="p-7 text-center text-xs text-slate-500 dark:text-slate-400">
-                Henüz kayıtlı hareket yok. Bir ders veya 2D oyun başlatarak ilk kaydını oluştur!
-              </p>
-            ) : (
-              recentLogs.slice(0, 5).map((log) => (
-                <div key={log.id} className="flex items-start justify-between gap-2 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                      {log.details}
-                    </p>
-                    <p className="font-mono text-[10px] text-slate-400">
-                      {new Date(log.created_at).toLocaleString("tr-TR")}
-                    </p>
-                  </div>
-                  <Badge variant="outline" className="shrink-0 text-[9px]">
-                    {log.event_type}
-                  </Badge>
-                </div>
-              ))
-            )}
-          </Card>
-        </section>
-      </div>
-
-      <div className="flex justify-center pt-1">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setSpeakingSheetOpen(true)}
-          className="gap-1.5"
-        >
-          <Mic className="h-4 w-4" />
-          Speaking Club Lobisini Aç
-        </Button>
-      </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </aside>
     </div>
   );
 }

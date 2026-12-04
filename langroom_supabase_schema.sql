@@ -246,6 +246,7 @@ CREATE TABLE IF NOT EXISTS public.events (
     topic VARCHAR(30) NOT NULL DEFAULT 'LESSON' CHECK (topic IN ('GAME', 'FILM', 'SPEAKING_CLUB', 'LESSON')),
     delivery VARCHAR(30) NOT NULL DEFAULT 'GOOGLE_MEET' CHECK (delivery IN ('INTERNAL_GAME', 'SPEAKING_ROOM', 'GOOGLE_MEET')),
     target_link TEXT NOT NULL,
+    meeting_passcode VARCHAR(64),
     cover_image_url TEXT,
     starts_at TIMESTAMPTZ NOT NULL,
     ends_at TIMESTAMPTZ,
@@ -266,6 +267,7 @@ CREATE TABLE IF NOT EXISTS public.events (
 ALTER TABLE public.events ADD COLUMN IF NOT EXISTS topic VARCHAR(30) NOT NULL DEFAULT 'LESSON';
 ALTER TABLE public.events ADD COLUMN IF NOT EXISTS delivery VARCHAR(30) NOT NULL DEFAULT 'GOOGLE_MEET';
 ALTER TABLE public.events ADD COLUMN IF NOT EXISTS target_link TEXT NOT NULL DEFAULT 'https://meet.google.com/';
+ALTER TABLE public.events ADD COLUMN IF NOT EXISTS meeting_passcode VARCHAR(64);
 ALTER TABLE public.events ADD COLUMN IF NOT EXISTS audience_scope VARCHAR(20) NOT NULL DEFAULT 'ALL';
 ALTER TABLE public.events ADD COLUMN IF NOT EXISTS audience_class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL;
 ALTER TABLE public.events ADD COLUMN IF NOT EXISTS audience_group_id UUID REFERENCES public.custom_groups(id) ON DELETE SET NULL;

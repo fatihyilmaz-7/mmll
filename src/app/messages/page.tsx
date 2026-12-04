@@ -145,7 +145,7 @@ export default function MessagesPage() {
       </div>
 
       {activeConv ? (
-        <div className="flex min-h-[65vh] flex-col rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
+        <div className="flex min-h-[65vh] flex-col overflow-hidden rounded-2xl border border-[#4D8DBA]/25 bg-white dark:border-[#97D7FF]/18 dark:bg-[#051F2E]">
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2.5 dark:border-slate-800">
             <Button variant="ghost" size="icon" onClick={() => setSelectedId(null)} aria-label={t("common.back")}>
               <ArrowLeft className="h-4 w-4" />
@@ -170,7 +170,7 @@ export default function MessagesPage() {
             <Badge variant="outline">{activeConv.type}</Badge>
           </div>
 
-          <div className="flex-1 space-y-2 overflow-y-auto bg-slate-50 p-3 dark:bg-slate-950/40 max-h-[52vh]">
+          <div className="max-h-[52vh] flex-1 space-y-2 overflow-y-auto bg-[#F4F9FD] p-3 dark:bg-[#03141E]">
             {hasMore ? (
               <div className="text-center">
                 <Button variant="ghost" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>

@@ -335,6 +335,7 @@ export async function GET() {
         topic: topicVal,
         delivery: deliveryVal,
         targetLink: targetLinkVal,
+        meetingPasscode: e.meeting_passcode ? String(e.meeting_passcode) : null,
         coverImageUrl: e.cover_image_url ? String(e.cover_image_url) : null,
         startsAt: String(e.starts_at),
         status: String(e.status || "scheduled"),
