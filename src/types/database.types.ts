@@ -6,7 +6,7 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type UserRole = "STUDENT" | "TEACHER" | "SUPER_ADMIN";
-export type UserStatus = "pending" | "active" | "suspended";
+export type UserStatus = "pending" | "active" | "frozen" | "suspended";
 export type TopicType = "GAME" | "FILM" | "SPEAKING_CLUB" | "LESSON";
 export type LinkKind = "INTERNAL_GAME" | "SPEAKING_ROOM" | "GOOGLE_MEET";
 export type EventStatus = "draft" | "scheduled" | "live" | "ended" | "cancelled";
@@ -42,6 +42,7 @@ export interface Database {
           phone_enc: string | null;
           locale: string;
           status: UserStatus;
+          frozen_until: string | null;
           email_verified_at: string | null;
           last_seen_at: string | null;
           created_at: string;
@@ -59,6 +60,7 @@ export interface Database {
           phone_enc?: string | null;
           locale?: string;
           status?: UserStatus;
+          frozen_until?: string | null;
           email_verified_at?: string | null;
           last_seen_at?: string | null;
           deleted_at?: string | null;

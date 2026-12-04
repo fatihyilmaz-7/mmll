@@ -96,6 +96,84 @@ body {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* 10-Level Rank Banner & Avatar Animations */
+  .rank-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      115deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.24) 45%,
+      rgba(255, 255, 255, 0.05) 60%,
+      transparent 80%
+    );
+    transform: translateX(-100%);
+    animation: rankShimmerSweep 4.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .rank-holo-bg {
+    background-size: 220% 220% !important;
+    animation: rankHoloFlow 7s ease infinite;
+  }
+
+  .rank-aura-ring {
+    animation: rankAuraPulse 2.6s ease-in-out infinite;
+  }
+
+  .rank-diamond-sparkle {
+    animation: rankSparkleFloat 2.8s ease-in-out infinite;
+  }
+}
+
+@keyframes rankShimmerSweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  55%,
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+@keyframes rankHoloFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes rankAuraPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 18px 2px rgba(255, 215, 0, 0.45),
+      0 0 32px 4px rgba(0, 229, 255, 0.35);
+  }
+  50% {
+    box-shadow:
+      0 0 26px 5px rgba(255, 46, 147, 0.55),
+      0 0 42px 8px rgba(0, 229, 255, 0.5);
+  }
+}
+
+@keyframes rankSparkleFloat {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
 }
 
 /* Precision Thin Scrollbars */

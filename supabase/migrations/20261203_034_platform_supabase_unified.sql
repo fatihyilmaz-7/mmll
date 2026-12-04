@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS public.users (
     three_month_goal TEXT NOT NULL DEFAULT '',
     streak_days INTEGER NOT NULL DEFAULT 1,
     xp_points INTEGER NOT NULL DEFAULT 0,
-    status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'suspended')),
+    status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'frozen', 'suspended')),
+    frozen_until TIMESTAMPTZ,
     email_verified_at TIMESTAMPTZ,
     last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -39,6 +40,7 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS target_language VARCHAR(80) NO
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS three_month_goal TEXT NOT NULL DEFAULT '';
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS streak_days INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS xp_points INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS frozen_until TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS public.user_roles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

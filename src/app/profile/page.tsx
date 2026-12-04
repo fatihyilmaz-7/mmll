@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Award,
   CalendarCheck,
@@ -10,40 +11,39 @@ import {
   Globe,
   Loader2,
   LogOut,
-  Save,
+  PauseCircle,
+  Pencil,
   Shield,
+  Sparkles,
   Target,
+  Trash2,
 } from "lucide-react";
-import { Badge, Button, Card, CardContent, Input, useToast } from "@/components/ui";
+import { Badge, Button, Card, CardContent, useToast } from "@/components/ui";
 import { usePlatform } from "@/lib/platform/platform-context";
-
-const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
+import { getRankProgress, type RankTier } from "@/lib/ranks";
+import {
+  RankAvatarFrame,
+  RankBanner,
+  RankCrestSvg,
+  RankShowcaseGrid,
+} from "@/components/profile/rank-system";
+import { ProfileEditSheet } from "@/components/profile/profile-edit-sheet";
 
 export default function ProfilePage() {
   const { addToast } = useToast();
   const { data, loading, refresh, logout } = usePlatform();
 
-  const [name, setName] = React.useState("");
-  const [targetLevel, setTargetLevel] = React.useState("B1");
-  const [targetLanguage, setTargetLanguage] = React.useState("İngilizce (Genel & İş)");
-  const [threeMonthGoal, setThreeMonthGoal] = React.useState("");
-  const [saving, setSaving] = React.useState(false);
+  const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [sheetTab, setSheetTab] = React.useState<"info" | "account">("info");
   const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
+  const [previewTier, setPreviewTier] = React.useState<RankTier | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
-
-  React.useEffect(() => {
-    if (!data?.user) return;
-    setName(data.user.name);
-    setTargetLevel(data.user.targetLevel || "B1");
-    setTargetLanguage(data.user.targetLanguage || "İngilizce");
-    setThreeMonthGoal(data.user.threeMonthGoal || "");
-  }, [data?.user]);
 
   if (loading || !data) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-brand-500" />
+        <Loader2 className="h-7 w-7 animate-spin text-[#086288] dark:text-[#97D7FF]" />
       </div>
     );
   }
@@ -56,6 +56,9 @@ export default function ProfilePage() {
           myGameResults.reduce((acc, r) => acc + r.accuracyPct, 0) / myGameResults.length
         )
       : 0;
+
+  const rankProgress = getRankProgress(user.xpPoints);
+  const activeDisplayRank = previewTier || rankProgress.current;
 
   const initials = user.name
     .split(" ")
@@ -97,53 +100,40 @@ export default function ProfilePage() {
     }
   };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await fetch("/api/platform/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          targetLevel,
-          targetLanguage,
-          threeMonthGoal,
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        addToast(err.error || "Profil güncellenemedi.", "error");
-        return;
-      }
-      addToast("Profil bilgileriniz kaydedildi.", "success");
-      await refresh();
-    } finally {
-      setSaving(false);
-    }
+  const openEditSheet = (tab: "info" | "account") => {
+    setSheetTab(tab);
+    setSheetOpen(true);
   };
 
   return (
     <div className="space-y-6">
-      {/* Social-Media Style Profile Header Card */}
-      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="h-28 bg-gradient-to-r from-[#086288] via-[#4D8DBA] to-[#97D7FF] sm:h-36" />
+      {/* Social-Media Profile Header with Dynamic Rank Banner & Framed Avatar */}
+      <div className="studio-card overflow-hidden p-0">
+        <RankBanner
+          xpPoints={user.xpPoints}
+          previewTier={previewTier}
+          onClearPreview={() => setPreviewTier(null)}
+        />
+
         <div className="px-5 pb-6 sm:px-8">
           <div className="-mt-12 flex flex-col gap-4 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-end gap-4">
-              <div className="relative">
-                {user.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={user.avatarUrl}
-                    alt={user.name}
-                    className="h-24 w-24 rounded-full border-4 border-white object-cover shadow-md dark:border-slate-900 sm:h-28 sm:w-28"
-                  />
-                ) : (
-                  <div className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-brand-600 text-2xl font-bold text-white shadow-md dark:border-slate-900 sm:h-28 sm:w-28">
-                    {initials}
-                  </div>
-                )}
+              <div className="relative z-10">
+                <RankAvatarFrame rank={activeDisplayRank}>
+                  {user.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.name}
+                      className="h-24 w-24 rounded-full border-4 border-white object-cover dark:border-[#051F2E] sm:h-28 sm:w-28"
+                    />
+                  ) : (
+                    <div className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-[#086288] text-2xl font-black text-[#FFEFC4] dark:border-[#051F2E] sm:h-28 sm:w-28">
+                      {initials}
+                    </div>
+                  )}
+                </RankAvatarFrame>
+
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -155,7 +145,7 @@ export default function ProfilePage() {
                   type="button"
                   disabled={uploadingAvatar}
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-1 right-1 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-white shadow-md transition hover:bg-brand-600 dark:bg-white dark:text-slate-900"
+                  className="absolute bottom-1 right-1 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-[#086288] text-[#FFEFC4] shadow-md ring-2 ring-white transition hover:bg-[#4D8DBA] dark:ring-[#051F2E]"
                   title="Profil fotoğrafını değiştir"
                   aria-label="Profil fotoğrafını değiştir"
                 >
@@ -168,10 +158,25 @@ export default function ProfilePage() {
               </div>
 
               <div className="pb-1">
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
-                  {user.name}
-                </h1>
-                <p className="text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl font-black text-slate-900 dark:text-white sm:text-2xl">
+                    {user.name}
+                  </h1>
+                  <RankCrestSvg rank={activeDisplayRank} size={24} />
+                </div>
+
+                {/* No raw email displayed publicly — show Rank Title + Target Language instead */}
+                <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#086288] dark:text-[#97D7FF]">
+                  <span>
+                    Seviye {activeDisplayRank.level}: {activeDisplayRank.name}
+                  </span>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Globe className="h-3.5 w-3.5" />
+                    {user.targetLanguage}
+                  </span>
+                </p>
+
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {user.roles.map((r) => (
                     <Badge key={r} variant={r === "SUPER_ADMIN" ? "danger" : "default"}>
@@ -179,162 +184,195 @@ export default function ProfilePage() {
                       {r}
                     </Badge>
                   ))}
-                  <Badge variant="success">Hedef: {user.targetLevel}</Badge>
+                  <Badge variant="success">
+                    {user.currentLevel} → {user.targetLevel}
+                  </Badge>
                 </div>
               </div>
             </div>
 
-            <Button variant="outline" size="sm" onClick={() => void logout()} className="gap-2">
-              <LogOut className="h-4 w-4" />
-              Güvenli Çıkış
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => openEditSheet("info")}
+                className="gap-1.5"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Profili Düzenle
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void logout()} className="gap-1.5">
+                <LogOut className="h-4 w-4" />
+                Çıkış Yap
+              </Button>
+            </div>
           </div>
 
           {/* Quick Stats Row */}
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                <Flame className="h-4 w-4 text-orange-500" />
+            <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#F4F9FD] p-3.5 dark:border-[#97D7FF]/12 dark:bg-[#03141E]/80">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-[#97D7FF]">
+                <Flame className="h-4 w-4 text-amber-500" />
                 Seri
               </div>
-              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">
                 {user.streakDays} gün
               </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                <CalendarCheck className="h-4 w-4 text-brand-500" />
+            <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#F4F9FD] p-3.5 dark:border-[#97D7FF]/12 dark:bg-[#03141E]/80">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-[#97D7FF]">
+                <CalendarCheck className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
                 Katıldığı Etkinlik
               </div>
-              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">
                 {attendedEvents.length}
               </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#F4F9FD] p-3.5 dark:border-[#97D7FF]/12 dark:bg-[#03141E]/80">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-[#97D7FF]">
                 <Gamepad2 className="h-4 w-4 text-[#4D8DBA]" />
                 Oyun Oturumu
               </div>
-              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">
                 {myGameResults.length}
               </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/70">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                <Award className="h-4 w-4 text-[#086288] dark:text-[#97D7FF]" />
-                Ort. Doğruluk
+            <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#FFEFC4]/55 p-3.5 dark:border-[#FFEFC4]/25 dark:bg-[#FFEFC4]/10">
+              <div className="flex items-center gap-2 text-xs font-medium text-[#086288] dark:text-[#FFEFC4]">
+                <Award className="h-4 w-4" />
+                Ort. Doğruluk · XP
               </div>
-              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-                %{avgAccuracy}
+              <p className="mt-1 text-xl font-black text-[#086288] dark:text-[#FFEFC4]">
+                %{avgAccuracy} · {user.xpPoints} XP
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Main Content Grid */}
+      {/* Interactive 10-Level Rank Roadmap & Visual Preview */}
+      <Card className="p-5 sm:p-6">
+        <RankShowcaseGrid
+          xpPoints={user.xpPoints}
+          previewTier={previewTier}
+          onPreviewTier={setPreviewTier}
+        />
+      </Card>
+
+      {/* Goals Summary, Attended Events & Freeze / Destroy Controls */}
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Editable Goals & Preferences */}
+        {/* Learning Goal + Active Perk Card */}
         <Card className="lg:col-span-2">
-          <CardContent className="p-6">
-            <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
-              <Target className="h-5 w-5 text-brand-600" />
-              Öğrenme Hedeflerim & Profil Ayarları
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Hedef seviyeniz ve ilk 3 aylık hedefiniz öğretmenlerinizin size uygun içerik önermesine
-              yardımcı olur.
-            </p>
+          <CardContent className="space-y-4 p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
+                <Target className="h-5 w-5 text-[#086288] dark:text-[#97D7FF]" />
+                Öğrenme Hedeflerim
+              </h2>
+              <Button size="sm" variant="subtle" onClick={() => openEditSheet("info")} className="gap-1.5">
+                <Pencil className="h-3.5 w-3.5" />
+                Aşağıdan Düzenle
+              </Button>
+            </div>
 
-            <form onSubmit={handleSaveProfile} className="mt-5 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input
-                  label="Ad Soyad"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Hedef Seviye (CEFR)
-                  </label>
-                  <select
-                    value={targetLevel}
-                    onChange={(e) => setTargetLevel(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  >
-                    {LEVELS.map((lvl) => (
-                      <option key={lvl} value={lvl}>
-                        {lvl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#F4F9FD] p-3.5 dark:border-[#97D7FF]/12 dark:bg-[#03141E]/80">
+                <p className="text-[11px] font-bold uppercase text-[#4D8DBA] dark:text-[#97D7FF]">
+                  Hedef Dil & Seviye
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">
+                  {user.targetLanguage} · {user.targetLevel}
+                </p>
               </div>
+              <div className="rounded-2xl border border-[#4D8DBA]/20 bg-[#FFEFC4]/55 p-3.5 dark:border-[#FFEFC4]/25 dark:bg-[#FFEFC4]/10">
+                <p className="flex items-center gap-1 text-[11px] font-bold uppercase text-[#086288] dark:text-[#FFEFC4]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Aktif Rütbe Avantajın ({rankProgress.current.name})
+                </p>
+                <p className="mt-1 text-xs font-semibold text-[#062B3D] dark:text-[#FFEFC4]">
+                  {rankProgress.current.perk}
+                </p>
+              </div>
+            </div>
 
+            <div className="rounded-2xl border border-[#4D8DBA]/20 bg-white/80 p-4 dark:border-[#97D7FF]/12 dark:bg-[#03141E]/60">
+              <p className="text-xs font-bold text-[#086288] dark:text-[#97D7FF]">
+                İlk 3 Aylık Hedefim
+              </p>
+              <p className="mt-1 text-sm text-slate-700 dark:text-[#B9DCF2]">
+                {user.threeMonthGoal ||
+                  "Henüz 3 aylık hedef eklenmedi. 'Profili Düzenle' butonuna basarak belirleyebilirsiniz."}
+              </p>
+            </div>
+
+            {/* Direct Account Freeze & Destroy Quick Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/25 bg-rose-50/50 p-4 dark:border-rose-500/25 dark:bg-rose-950/20">
               <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  <Globe className="h-3.5 w-3.5 text-brand-500" />
-                  Öğrenilmek İstenen Dil / Alan
-                </label>
-                <input
-                  type="text"
-                  value={targetLanguage}
-                  onChange={(e) => setTargetLanguage(e.target.value)}
-                  placeholder="Örn: İngilizce (İş & IELTS Speaking)"
-                  className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
+                <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                  Hesap Dondurma & Kalıcı Veri İmhası
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                  Hesabınızı 15 gün dondurabilir veya tüm kişisel bilgilerinizi kalıcı olarak yok edebilirsiniz.
+                </p>
               </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  İlk 3 Ayda Ulaşmak İstediğim Hedef
-                </label>
-                <textarea
-                  rows={3}
-                  value={threeMonthGoal}
-                  onChange={(e) => setThreeMonthGoal(e.target.value)}
-                  placeholder="Örn: Toplantılarda akıcı İngilizce konuşmak ve B2 seviyesine çıkmak."
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="flex justify-end">
-                <Button type="submit" variant="primary" isLoading={saving} disabled={saving}>
-                  <Save className="mr-1.5 h-4 w-4" />
-                  Değişiklikleri Kaydet
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openEditSheet("account")}
+                  className="gap-1.5 border-amber-500/50 text-amber-800 hover:bg-amber-100 dark:border-amber-400/40 dark:text-amber-300"
+                >
+                  <PauseCircle className="h-3.5 w-3.5" />
+                  15 Gün Dondur
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => openEditSheet("account")}
+                  className="gap-1.5"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Kişisel Verileri Yok Et
                 </Button>
               </div>
-            </form>
+            </div>
           </CardContent>
         </Card>
 
         {/* Attended Events */}
         <Card>
           <CardContent className="p-6">
-            <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
-              <CalendarCheck className="h-5 w-5 text-emerald-600" />
-              Katıldığım Etkinlikler
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
+                <CalendarCheck className="h-5 w-5 text-[#086288] dark:text-[#97D7FF]" />
+                Katıldığım Etkinlikler
+              </h2>
+              <Link
+                href="/settings/privacy"
+                className="text-[11px] font-bold text-[#4D8DBA] hover:underline dark:text-[#97D7FF]"
+              >
+                KVKK →
+              </Link>
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-[#97D7FF]/80">
               Veritabanına kaydedilmiş etkinlik geçmişiniz
             </p>
 
             <div className="mt-4 space-y-2.5">
               {attendedEvents.length === 0 ? (
-                <p className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500 dark:bg-slate-800/50">
+                <p className="rounded-xl bg-[#F4F9FD] p-4 text-center text-sm text-slate-500 dark:bg-[#03141E]/80 dark:text-[#B9DCF2]">
                   Henüz bir etkinliğe katılmadınız. Etkinlikler sekmesinden hemen katılabilirsiniz.
                 </p>
               ) : (
                 attendedEvents.map((evt) => (
                   <div
                     key={evt.id}
-                    className="rounded-xl border border-slate-200/80 p-3 dark:border-slate-800"
+                    className="rounded-xl border border-[#4D8DBA]/25 p-3 dark:border-[#97D7FF]/15"
                   >
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {evt.title}
                     </p>
-                    <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
+                    <div className="mt-1 flex items-center justify-between text-xs text-slate-500 dark:text-[#97D7FF]">
                       <span>{evt.creatorName}</span>
                       <Badge variant="outline">{evt.topic}</Badge>
                     </div>
@@ -345,6 +383,13 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Bottom Slide-Up Profile Edit & Freeze/Destroy Drawer */}
+      <ProfileEditSheet
+        open={sheetOpen}
+        initialTab={sheetTab}
+        onClose={() => setSheetOpen(false)}
+      />
     </div>
   );
 }

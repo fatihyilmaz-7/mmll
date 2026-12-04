@@ -191,7 +191,16 @@ export async function getSessionPlatformUser(): Promise<AuthenticatedPlatformUse
     }
   }
 
-  if (!profileRow || profileRow.status === "suspended") return null;
+  const frozenMetaUntil = authUser.app_metadata?.frozen_until
+    ? String(authUser.app_metadata.frozen_until)
+    : null;
+  const frozenDbUntil = profileRow?.frozen_until ? String(profileRow.frozen_until) : null;
+  const frozenIso = frozenMetaUntil || frozenDbUntil;
+  const isFreezeActive = Boolean(frozenIso && new Date(frozenIso).getTime() > Date.now());
+
+  if (!profileRow || profileRow.status === "suspended" || profileRow.status === "frozen" || isFreezeActive) {
+    return null;
+  }
 
   const { data: roleRows } = await db
     .from("user_roles")

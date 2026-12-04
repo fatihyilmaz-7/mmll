@@ -9,29 +9,40 @@ export default function LoginPage() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
+  const [frozenUntil, setFrozenUntil] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const performLogin = async (reactivateFrozen = false) => {
     setError(null);
     setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), password, reactivateFrozen }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 403 && data.code === "ACCOUNT_FROZEN") {
+          setFrozenUntil(data.frozenUntil || null);
+        } else {
+          setFrozenUntil(null);
+        }
         setError(data.error || "E-posta veya şifre hatalı.");
         return;
       }
+      setFrozenUntil(null);
       window.location.href = "/";
     } catch {
       setError("Sunucuya bağlanılamadı. Lütfen tekrar deneyin.");
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await performLogin(false);
   };
 
   return (
@@ -75,9 +86,23 @@ export default function LoginPage() {
           />
 
           {error ? (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
+            <div className="space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+              {frozenUntil ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={loading}
+                  onClick={() => void performLogin(true)}
+                  className="w-full"
+                >
+                  Dondurmayı Kaldır & Hesabımı Aktif Et
+                </Button>
+              ) : null}
             </div>
           ) : null}
 

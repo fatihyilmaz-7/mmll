@@ -25,6 +25,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
 const STATUS_LABELS: Record<AdminUserDTO["status"], string> = {
   active: "Aktif",
   pending: "Beklemede",
+  frozen: "Donduruldu",
   suspended: "Askıda",
 };
 

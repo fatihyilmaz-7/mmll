@@ -31,6 +31,8 @@ import {
 } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { usePlatform, type EventDTO } from "@/lib/platform/platform-context";
+import { getRankProgress } from "@/lib/ranks";
+import { RankCrestSvg } from "@/components/profile/rank-system";
 
 const TOPIC_DEFAULT_SVG: Record<string, string> = {
   GAME: "/assets/event-defaults/game.svg",
@@ -72,6 +74,7 @@ export default function HomePage() {
 
   const { user, speakingRooms, events, myGameResults, recentLogs, vocabulary, completedLessons } =
     data;
+  const rank = getRankProgress(user.xpPoints);
 
   const totalAttempts = myGameResults.length;
   const totalMinutes = Math.round(
@@ -424,7 +427,24 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-[#4D8DBA]/20 bg-white/80 px-3 py-2 dark:border-[#97D7FF]/12 dark:bg-[#03141E]/75">
+            <div className="flex items-center gap-2">
+              <RankCrestSvg rank={rank.current} size={22} />
+              <div>
+                <p className="text-[11px] font-extrabold text-slate-900 dark:text-white">
+                  Seviye {rank.current.level} · {rank.current.name}
+                </p>
+                <p className="text-[10px] text-[#4D8DBA] dark:text-[#97D7FF]">
+                  {rank.next ? `${rank.xpToNext} XP → ${rank.next.name}` : "Maksimum Rütbe"}
+                </p>
+              </div>
+            </div>
+            <span className="tabular-nums text-[10px] font-bold text-[#086288] dark:text-[#FFEFC4]">
+              %{rank.progressPct}
+            </span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <div className="rounded-xl bg-[#FFEFC4]/70 px-3 py-2 dark:bg-[#FFEFC4]/15">
               <p className="text-[10px] font-bold uppercase text-[#086288] dark:text-[#FFEFC4]">
                 XP Puanı

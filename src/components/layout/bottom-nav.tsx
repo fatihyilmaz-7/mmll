@@ -19,6 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import { usePlatform } from "@/lib/platform/platform-context";
+import { getRankProgress } from "@/lib/ranks";
 import { Avatar } from "@/components/ui";
 
 export interface NavItem {
@@ -239,8 +240,9 @@ export function DesktopSidebar() {
               <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
                 {data.user.name}
               </p>
-              <p className="truncate text-[10px] text-slate-500 dark:text-[#97D7FF]/75">
-                {data.user.email}
+              <p className="truncate text-[10px] text-[#4D8DBA] dark:text-[#97D7FF]">
+                Seviye {getRankProgress(data.user.xpPoints).current.level} ·{" "}
+                {getRankProgress(data.user.xpPoints).current.shortName} · {data.user.targetLevel}
               </p>
             </div>
             <button
